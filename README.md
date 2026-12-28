@@ -443,9 +443,22 @@ bamboo --learn "Hang Sơn Đoòng" --pages 2  # tự tìm nguồn bằng DuckDuc
 
 Trên Windows có thể bấm đúp **`start-web.bat`** (tự build release nếu chưa có, chờ máy chủ sẵn sàng rồi tự mở trình duyệt; đổi cổng: `start-web.bat 9000`).
 
-### Đưa giao diện lên Cloudflare Workers (tuỳ chọn)
+### Đưa lên Cloudflare Workers (chế độ cloud 24/7 — không cần máy chủ)
 
-Máy chủ BAMBOO là tiến trình Rust chạy cục bộ (đọc/ghi tệp, gọi `curl.exe`), không chạy trực tiếp trên Workers được. Worker trong `worker/index.js` + `wrangler.jsonc` phục vụ `web/index.html` dạng static asset và chuyển tiếp `/api/*` tới máy chủ BAMBOO qua biến `BACKEND_URL` (Cloudflare Tunnel hoặc VPS).
+Worker trong `worker/index.js` + `wrangler.jsonc` có **2 chế độ**:
+
+- **Chế độ cloud (mặc định, không đặt `BACKEND_URL`)**: chạy API ngay trong Worker — 24/7, không phụ thuộc máy bạn:
+  - `GET /api/models` chỉ trả **BAMBOO-2**; `POST /api/ask` gọi trực tiếp gateway Kilo bằng `fetch` (model `kilo-auto/small`, không cần khoá API; có `KILO_API_KEY` thì dùng `kilo-auto/balanced`).
+  - Tài khoản (PBKDF2-SHA256 qua WebCrypto), phiên đăng nhập (cookie HttpOnly), lịch sử chat, kiến thức đã dạy lưu trong **Workers KV** binding `BAMBOO_KV`.
+  - Hỗ trợ chat nhiều lượt (ngữ cảnh 6 tin gần nhất), gửi ảnh (data URL), `/api/viet`, `/api/teach`, `/api/feedback`.
+  - `/api/learn` và `/api/admin/*` chưa có ở chế độ này (báo lỗi rõ ràng).
+
+```powershell
+npx wrangler@latest deploy          # không đặt BACKEND_URL → chế độ cloud; lần đầu cần KV:
+# npx wrangler@latest kv namespace create BAMBOO_KV   (rồi thêm id vào wrangler.jsonc)
+```
+
+- **Chế độ proxy (đặt `BACKEND_URL`)**: chuyển tiếp `/api/*` tới máy chủ BAMBOO chạy trên máy/VPS (đầy đủ mọi tính năng Rust: BAMBOO-1/2, kho tri thức, tự học, quản trị…).
 
 ```powershell
 # 1) Đưa máy chủ BAMBOO (đang chạy ở 127.0.0.1:8787) ra Internet, ví dụ Cloudflare Tunnel nhanh

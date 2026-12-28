@@ -1,5 +1,8 @@
 {
-  // Cloudflare Worker cho BAMBOO: static assets (web/index.html) + proxy /api/* tới BACKEND_URL.
+  // Cloudflare Worker cho BAMBOO:
+  //  - static assets (web/index.html)
+  //  - /api/* chạy ngay trong Worker (chế độ cloud: BAMBOO-2 gọi gateway Kilo, tài khoản + chat lưu KV)
+  //    hoặc proxy tới BACKEND_URL nếu biến BACKEND_URL được đặt.
   // Triển khai:  npx wrangler deploy
   // Chạy thử:    npx wrangler dev --port 8788
   "name": "bamboo",
@@ -10,5 +13,11 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BAMBOO_KV",
+      "id": "c90bdf2a236e4b4a9992e381e488e2ea"
+    }
+  ]
 }
