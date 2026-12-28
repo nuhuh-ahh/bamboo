@@ -1,0 +1,18 @@
+[package]
+name = "bamboo"
+version = "0.6.0"
+edition = "2021"
+description = "BAMBOO-1: mô hình ngôn ngữ nhỏ gọn đa ngôn ngữ (Việt – Anh – Trung), không mạng nơ-ron, viết bằng Rust thuần"
+
+[[bin]]
+name = "bamboo"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

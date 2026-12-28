@@ -1,0 +1,144 @@
+﻿# Bộ kiểm thử BAMBOO-1: câu hỏi diễn đạt KHÁC với kho gốc (held-out), kèm id tri thức đúng.
+# Định dạng: id<TAB>câu hỏi
+self-02	bạn được tạo bằng ngôn ngữ nào
+self-03	kiến trúc mô hình của bạn tên gì
+self-06	bạn có cần mạng internet không
+self-07	muốn dạy tôi kiến thức mới thì làm sao
+self-08	bạn có giống chatgpt không
+geo-01	thủ đô nước việt nam tên là gì
+geo-03	nước ta có bao nhiêu dân
+geo-06	sông dài nhất nước ta tên gì
+geo-08	nóc nhà đông dương là đỉnh núi nào
+geo-09	bờ biển nước ta dài mấy nghìn cây số
+geo-10	vịnh hạ long nằm ở tỉnh nào
+geo-12	thành phố đà lạt thuộc tỉnh nào
+geo-14	kinh đô của nhà nguyễn nằm ở thành phố nào
+geo-21	việt nam có chung biên giới với những quốc gia nào
+geo-22	ở việt nam đồng hồ chỉ theo múi giờ nào
+hist-03	ngô quyền đánh bại quân nam hán trên sông nào
+hist-06	trần hưng đạo ba lần đánh thắng quân nào
+hist-10	bác hồ quê ở tỉnh nào
+hist-12	ngày quốc khánh nước ta là ngày nào
+hist-13	điện biên phủ thắng lợi vào thời gian nào
+cult-02	bánh chưng có hình gì
+cult-04	món phở gồm những nguyên liệu gì
+cult-10	dân ca quan họ thuộc vùng nào
+cult-15	năm con ngựa là năm nào
+cult-17	bài hát tiến quân ca do ai viết
+sci-03	vận tốc ánh sáng tính ra km mỗi giây là bao nhiêu
+sci-07	trăng cách chúng ta bao nhiêu km
+sci-09	hệ mặt trời gồm mấy hành tinh
+sci-11	hành tinh lớn nhất hệ mặt trời tên gì
+sci-17	vì sao sao băng lại phát sáng
+sci-21	cây xanh tạo ra khí gì khi quang hợp
+sci-28	người trưởng thành có bao nhiêu cái xương
+math-04	phát biểu định lý pitago trong tam giác vuông
+math-07	muốn tính chu vi hình tròn thì làm sao
+math-10	định nghĩa giai thừa là gì
+math-13	thế nào là số hữu tỉ
+tech-03	ram khác ổ cứng ở điểm nào
+tech-06	world wide web do ai phát minh
+tech-12	big o dùng để làm gì
+tech-18	rust được phát hành bản 1.0 vào năm nào
+tech-29	transformer ra đời năm nào
+tech-32	bitcoin ra đời năm nào
+life-01	ngủ đủ giấc mỗi đêm nên kéo dài bao lâu
+life-05	mỗi tuần nên vận động bao nhiêu phút
+life-15	thực phẩm nào chứa nhiều vitamin c
+sport-02	bao lâu có một kỳ world cup
+sport-04	thế vận hội mấy năm tổ chức một lần
+bio-04	loài vật nào to lớn nhất thế giới
+bio-11	khủng long biến mất cách đây bao nhiêu năm
+lit-01	tác giả của truyện kiều là ai
+lit-02	chí phèo do nhà văn nào viết
+econ-02	vì sao giá cả tăng liên tục
+econ-04	lãi kép được tính như thế nào
+# Câu hỏi NGOÀI phạm vi kho tri thức (id = "-"): đúng khi mô hình KHÔNG bịa ra câu trả lời tri thức.
+-	giá vàng hôm nay bao nhiêu tiền một lượng
+-	thời tiết ngày mai ở hà nội thế nào
+-	tổng thống mỹ hiện tại là ai
+-	cách làm bánh xèo miền tây
+-	đội hình real madrid tối nay có những ai
+-	kể cho tôi một câu chuyện cười
+-	dịch câu này sang tiếng anh giúp tôi
+-	bạn nghĩ gì về tình yêu
+-	tôi buồn quá phải làm sao
+-	hôm nay ăn gì cho ngon
+-	giá bitcoin hôm nay là bao nhiêu đô
+-	thủ tướng nhật bản hiện nay là ai
+-	cách nấu bún bò huế ngon nhất
+-	bài hát mới nhất của sơn tùng là gì
+-	điểm chuẩn đại học bách khoa năm nay
+sci-33	vì sao bầu trời có màu xanh
+# Câu kỹ năng (id = "!"): đúng khi có câu trả lời từ tầng trò chuyện / lập trình / tính toán,
+# không gắn với mục tri thức nào (doc_id rỗng) và không rơi vào "chưa biết" / "chưa chắc".
+!	viết hàm kiểm tra số nguyên tố bằng python
+!	viết code fibonacci bằng c++
+!	viết hàm đảo ngược chuỗi trong javascript
+!	code sắp xếp mảng tăng dần bằng java
+!	viết chương trình fizzbuzz bằng rust
+!	viết hàm tìm ước chung lớn nhất bằng c
+!	viết hàm kiểm tra năm nhuận bằng go
+!	viết code tìm kiếm nhị phân
+!	viết code tính giai thừa
+!	viết code kiểm tra số nguyên tố bằng c#
+!	2 cộng 3 nhân 4
+!	chào bạn
+!	kể chuyện cười đi
+!	tôi buồn quá
+!	cảm ơn bạn nhiều
+!	bạn khỏe không
+!	bạn thích gì
+!	bạn đang làm gì
+!	nói ngắn hơn
+# ---------- Đa ngôn ngữ: tiếng Anh ----------
+c-002-en	What is the capital of France?
+c-010-en	what is the capital of Japan
+w-001-en	What does apple mean in Vietnamese?
+w-003-en	how do you say water in vietnamese
+v-001-en	what is the past tense of go
+v-058-en	past participle of eat
+e-26-en	What element has atomic number 26?
+e-8-en	which element is number 8
+q-13-en	what is 13 squared
+k-5-en	what is 5 cubed
+p-10-en	2 to the power of 10
+!	What time is it?
+!	Hello!
+!	who are you
+!	My name is Dung
+!	Write a fibonacci function in python
+!	write a function to check prime in javascript
+!	what is 7 times 8
+!	20 divided by 4
+-	What is the weather tomorrow?
+-	Who won the football match yesterday?
+-	what is the latest song by son tung
+# ---------- Đa ngôn ngữ: tiếng Trung ----------
+c-002-zh	法国的首都是哪里？
+c-010-zh	日本的首都是什么
+w-001-zh2	苹果用英语怎么说
+w-003-zh	water 用中文怎么说
+v-001-zh	go 的过去式是什么
+v-058-zh	eat 的过去分词是什么
+e-26-zh	原子序数26是什么元素
+e-8-zh	8号元素是什么
+q-13-zh	13的平方是多少
+k-5-zh	5的立方是多少
+p-10-zh	2的10次方是多少
+!	现在几点？
+!	你好
+!	你是谁
+!	我叫小明
+!	用python写一个斐波那契函数
+!	用java写判断素数
+!	12乘以12等于多少
+!	3加4等于几？
+-	今天天气怎么样？
+-	昨天足球比赛谁赢了？
+# ---------- Kho sinh tự động: tiếng Việt ----------
+e-26-vi	nguyên tố 26 là gì
+v-001-vi	quá khứ của go là gì
+c-010-vi	thủ đô của Nhật Bản là gì
+w-003-vi2	nước tiếng anh là gì
+!	13 bình phương bằng bao nhiêu

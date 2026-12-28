@@ -1,0 +1,9 @@
+{
+  "servers": [
+    {
+      "name": "bamboo-demo",
+      "command": "C:/path/to/bamboo/target/release/bamboo.exe",
+      "args": ["--mcp-demo"]
+    }
+  ]
+}

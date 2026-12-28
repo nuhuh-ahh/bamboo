@@ -1,0 +1,8 @@
+# Rust build output
+/target/
+
+# Local runtime data / logs
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,72 @@
+# Kho câu văn tiếng Việt cho bộ sinh n-gram (mỗi dòng một câu).
+# Dùng cho lệnh /viet để viết tiếp văn bản theo mẫu câu đã học.
+
+Hôm nay trời đẹp, nắng vàng trải khắp cánh đồng.
+Hôm nay trời mát, gió nhẹ thổi qua hàng cây.
+Hôm nay trời mưa, những giọt nước lộp độp trên mái nhà.
+Hôm nay tôi thức dậy sớm, pha một tách trà nóng và ngồi bên cửa sổ.
+Hôm nay tôi đi bộ quanh hồ, ngắm nhìn những hàng cây xanh mát.
+Hôm qua trời mưa cả ngày, con đường trước nhà ngập nước.
+Ngày mai trời sẽ hửng nắng, mọi người lại ra đường đi làm.
+Mùa xuân đến, hoa đào nở hồng khắp các con phố.
+Mùa hè về, tiếng ve kêu râm ran trên những tán phượng.
+Mùa thu Hà Nội có gió heo may và hương cốm mới.
+Mùa đông gió lạnh tràn về, ai cũng muốn quây quần bên bếp lửa.
+Buổi sáng, ánh nắng đầu ngày chiếu qua khung cửa sổ.
+Buổi sáng, tôi thường uống một cốc nước ấm trước khi ăn sáng.
+Buổi trưa, tiếng chim hót líu lo trong vườn nhà.
+Buổi chiều, mặt trời lặn dần sau rặng tre đầu làng.
+Buổi tối, cả gia đình quây quần bên mâm cơm nóng hổi.
+Trong vườn, những cây ổi sai trĩu quả tỏa hương thơm ngát.
+Trong vườn, đàn gà con chạy lon ton theo mẹ kiếm ăn.
+Ngoài đồng, các bác nông dân đang cần mẫn gặt lúa.
+Ngoài đồng, cánh diều nhỏ bay cao giữa bầu trời xanh.
+Trên bầu trời, những đám mây trắng trôi chậm rãi về phía chân trời.
+Trên bầu trời, đàn chim én chao liệng báo hiệu mùa xuân đã về.
+Dòng sông quê tôi uốn lượn mềm mại như một dải lụa.
+Dòng sông quê tôi in bóng những hàng tre xanh rì rào trong gió.
+Cánh đồng lúa chín vàng óng, thơm mùi gạo mới.
+Con đường làng lát gạch đỏ chạy dài giữa hai hàng cau.
+Con đường đến trường thân quen, mỗi sáng tôi đều đi qua đây.
+Ngôi trường nhỏ nằm bên cạnh cánh đồng, mái ngói đỏ tươi.
+Thư viện là nơi tôi thích đến nhất vào mỗi cuối tuần.
+Tôi thích đọc sách, đặc biệt là những câu chuyện về tuổi thơ.
+Tôi thích học lập trình vì nó giúp tôi giải quyết những bài toán thú vị.
+Tôi học lập trình mỗi ngày một chút, kiên trì thì sẽ tiến bộ.
+Học lập trình cần kiên nhẫn, thực hành nhiều và không sợ sai.
+Khi gặp lỗi, tôi đọc kỹ thông báo, tìm nguyên nhân rồi sửa dần từng bước.
+Máy tính là người bạn đồng hành của tôi trong công việc hằng ngày.
+Gia đình là nơi ấm áp nhất sau những giờ làm việc mệt mỏi.
+Bạn bè tốt là người luôn ở bên ta lúc khó khăn.
+Sách là kho tàng tri thức vô tận của nhân loại.
+Âm nhạc giúp tâm hồn thư thái và quên đi những muộn phiền.
+Thể dục buổi sáng giúp cơ thể khỏe mạnh và tinh thần sảng khoái.
+Uống đủ nước mỗi ngày là thói quen tốt cho sức khỏe.
+Một giấc ngủ ngon sẽ giúp bạn làm việc hiệu quả hơn vào ngày hôm sau.
+Hãy luôn lắng nghe người khác bằng cả trái tim.
+Hãy kiên trì theo đuổi ước mơ của mình đến cùng.
+Hãy bắt đầu ngày mới bằng một nụ cười và một suy nghĩ tích cực.
+Mỗi ngày là một cơ hội mới để học hỏi và trưởng thành.
+Tri thức là chìa khóa mở ra cánh cửa tương lai.
+Công nghệ thay đổi mỗi ngày, vì vậy chúng ta cần học tập suốt đời.
+Trí tuệ nhân tạo đang dần thay đổi cách con người làm việc và học tập.
+Việt Nam là một đất nước tươi đẹp với những con người hiền hòa, mến khách.
+Học lập trình giống như học một ngôn ngữ mới, cần luyện tập mỗi ngày.
+Khi viết code, tôi thường chia bài toán lớn thành những phần nhỏ dễ giải quyết.
+Một chương trình tốt không chỉ chạy đúng mà còn phải dễ đọc và dễ sửa.
+Tôi thích cảm giác sửa được một lỗi khó sau nhiều giờ tìm kiếm.
+Mỗi lần đọc thông báo lỗi, tôi lại học thêm được một điều mới.
+Viết kiểm thử giúp tôi tự tin thay đổi code mà không sợ làm hỏng chức năng cũ.
+Đặt tên biến rõ ràng là cách tốt nhất để giải thích code cho chính mình sau này.
+Bạn bè cùng nhau học lập trình sẽ tiến bộ nhanh hơn rất nhiều.
+Một ly trà nóng bên cạnh bàn phím làm buổi tối làm việc dịu dàng hơn.
+Ngoài cửa sổ, cơn mưa rào mùa hạ gõ lộp độp lên mái tôn.
+Buổi sáng cuối tuần, tôi thích ngồi quán nhỏ nghe nhạc và đọc vài trang sách.
+Chợ sớm đông vui với những sọt rau xanh mướt và tiếng rao quen thuộc.
+Cây bàng trước cổng trường đã đổi lá đỏ từ lúc nào không hay.
+Mùa thu đến mang theo hương cốm và những cơn gió heo may nhè nhẹ.
+Cảm ơn bạn đã dành thời gian trò chuyện cùng tôi hôm nay.
+Mỗi câu hỏi của bạn là một cơ hội để tôi học thêm điều mới.
+Khi bạn buồn, hãy nhớ rằng luôn có người sẵn sàng lắng nghe bạn.
+Một ngày mới lại bắt đầu, hãy mỉm cười và bước tiếp thật vững vàng.
+Hãy viết code bằng cả trái tim, và đừng quên nghỉ ngơi khi mỏi mắt.

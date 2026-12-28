@@ -1,0 +1,406 @@
+# Dữ liệu hạt giống cho kho tri thức đa ngôn ngữ (Việt – Anh – Trung).
+# `src/world.rs` đọc tệp này rồi sinh ra các mục hỏi–đáp kèm bảng số học tính tự động.
+# Mỗi dòng là các trường cách nhau bởi dấu | ; dòng bắt đầu bằng # là chú thích.
+
+#WORDS  (en | vi | zh)
+apple | quả táo | 苹果
+book | quyển sách | 书
+water | nước | 水
+fire | lửa | 火
+house | ngôi nhà | 房子
+tree | cái cây | 树
+flower | bông hoa | 花
+sun | mặt trời | 太阳
+moon | mặt trăng | 月亮
+star | ngôi sao | 星星
+sky | bầu trời | 天空
+sea | biển | 海
+river | con sông | 河
+mountain | ngọn núi | 山
+food | thức ăn | 食物
+rice | cơm | 米饭
+bread | bánh mì | 面包
+milk | sữa | 牛奶
+coffee | cà phê | 咖啡
+tea | trà | 茶
+dog | con chó | 狗
+cat | con mèo | 猫
+bird | con chim | 鸟
+fish | con cá | 鱼
+horse | con ngựa | 马
+cow | con bò | 牛
+chicken | con gà | 鸡
+tiger | con hổ | 老虎
+elephant | con voi | 大象
+monkey | con khỉ | 猴子
+mouse | con chuột | 老鼠
+snake | con rắn | 蛇
+person | người | 人
+man | người đàn ông | 男人
+woman | người phụ nữ | 女人
+child | đứa trẻ | 孩子
+family | gia đình | 家庭
+father | bố | 父亲
+mother | mẹ | 母亲
+brother | anh trai | 兄弟
+sister | chị gái | 姐妹
+friend | bạn bè | 朋友
+teacher | giáo viên | 老师
+student | học sinh | 学生
+doctor | bác sĩ | 医生
+engineer | kỹ sư | 工程师
+farmer | nông dân | 农民
+worker | công nhân | 工人
+city | thành phố | 城市
+country | đất nước | 国家
+world | thế giới | 世界
+road | con đường | 道路
+car | ô tô | 汽车
+train | tàu hoả | 火车
+plane | máy bay | 飞机
+ship | con tàu | 船
+bicycle | xe đạp | 自行车
+school | trường học | 学校
+hospital | bệnh viện | 医院
+market | chợ | 市场
+money | tiền | 钱
+gold | vàng | 黄金
+silver | bạc | 银
+iron | sắt | 铁
+time | thời gian | 时间
+day | ngày | 天
+night | ban đêm | 夜晚
+morning | buổi sáng | 早上
+evening | buổi tối | 晚上
+year | năm | 年
+month | tháng | 月
+week | tuần | 周
+today | hôm nay | 今天
+tomorrow | ngày mai | 明天
+yesterday | hôm qua | 昨天
+spring | mùa xuân | 春天
+summer | mùa hè | 夏天
+autumn | mùa thu | 秋天
+winter | mùa đông | 冬天
+rain | mưa | 雨
+wind | gió | 风
+snow | tuyết | 雪
+cloud | đám mây | 云
+earth | trái đất | 地球
+heart | trái tim | 心
+hand | bàn tay | 手
+eye | mắt | 眼睛
+ear | tai | 耳朵
+mouth | miệng | 嘴
+head | đầu | 头
+foot | bàn chân | 脚
+hair | tóc | 头发
+blood | máu | 血
+bone | xương | 骨头
+skin | da | 皮肤
+health | sức khoẻ | 健康
+love | tình yêu | 爱
+happiness | hạnh phúc | 幸福
+sadness | nỗi buồn | 悲伤
+anger | sự giận dữ | 愤怒
+fear | nỗi sợ | 恐惧
+hope | hy vọng | 希望
+dream | giấc mơ | 梦想
+peace | hoà bình | 和平
+war | chiến tranh | 战争
+law | pháp luật | 法律
+right | quyền lợi | 权利
+freedom | tự do | 自由
+knowledge | kiến thức | 知识
+wisdom | trí tuệ | 智慧
+science | khoa học | 科学
+history | lịch sử | 历史
+geography | địa lý | 地理
+math | toán học | 数学
+music | âm nhạc | 音乐
+art | nghệ thuật | 艺术
+painting | bức tranh | 绘画
+poem | bài thơ | 诗
+story | câu chuyện | 故事
+language | ngôn ngữ | 语言
+word | từ | 单词
+sentence | câu | 句子
+question | câu hỏi | 问题
+answer | câu trả lời | 答案
+work | công việc | 工作
+rest | nghỉ ngơi | 休息
+sleep | giấc ngủ | 睡眠
+eat | ăn | 吃
+drink | uống | 喝
+walk | đi bộ | 走
+run | chạy | 跑
+sit | ngồi | 坐
+stand | đứng | 站
+read | đọc | 读
+write | viết | 写
+speak | nói | 说
+listen | nghe | 听
+see | nhìn | 看
+think | suy nghĩ | 想
+know | biết | 知道
+learn | học | 学习
+teach | dạy | 教
+buy | mua | 买
+sell | bán | 卖
+give | cho | 给
+take | lấy | 拿
+open | mở | 开
+close | đóng | 关
+big | to lớn | 大
+small | nhỏ | 小
+long | dài | 长
+short | ngắn | 短
+high | cao | 高
+low | thấp | 低
+fast | nhanh | 快
+slow | chậm | 慢
+hot | nóng | 热
+cold | lạnh | 冷
+new | mới | 新
+old | cũ | 旧
+good | tốt | 好
+bad | xấu | 坏
+beautiful | đẹp | 美丽
+ugly | xấu xí | 丑
+strong | mạnh | 强
+weak | yếu | 弱
+rich | giàu | 富
+poor | nghèo | 穷
+happy | vui vẻ | 快乐
+sad | buồn | 悲伤
+easy | dễ | 容易
+difficult | khó | 难
+true | đúng | 真
+false | sai | 假
+red | màu đỏ | 红
+blue | màu xanh dương | 蓝
+green | màu xanh lá | 绿
+yellow | màu vàng | 黄
+white | màu trắng | 白
+black | màu đen | 黑
+
+#COUNTRIES  (vi | en | zh | capital_vi | capital_en | capital_zh)
+Việt Nam | Vietnam | 越南 | Hà Nội | Hanoi | 河内
+Pháp | France | 法国 | Paris | Paris | 巴黎
+Đức | Germany | 德国 | Berlin | Berlin | 柏林
+Ý | Italy | 意大利 | Roma | Rome | 罗马
+Tây Ban Nha | Spain | 西班牙 | Madrid | Madrid | 马德里
+Anh | United Kingdom | 英国 | London | London | 伦敦
+Mỹ | United States | 美国 | Washington, D.C. | Washington, D.C. | 华盛顿
+Nga | Russia | 俄罗斯 | Moskva | Moscow | 莫斯科
+Trung Quốc | China | 中国 | Bắc Kinh | Beijing | 北京
+Nhật Bản | Japan | 日本 | Tokyo | Tokyo | 东京
+Hàn Quốc | South Korea | 韩国 | Seoul | Seoul | 首尔
+Ấn Độ | India | 印度 | New Delhi | New Delhi | 新德里
+Brazil | Brazil | 巴西 | Brasília | Brasilia | 巴西利亚
+Canada | Canada | 加拿大 | Ottawa | Ottawa | 渥太华
+Úc | Australia | 澳大利亚 | Canberra | Canberra | 堪培拉
+Ai Cập | Egypt | 埃及 | Cairo | Cairo | 开罗
+Thái Lan | Thailand | 泰国 | Bangkok | Bangkok | 曼谷
+Singapore | Singapore | 新加坡 | Singapore | Singapore | 新加坡
+Indonesia | Indonesia | 印度尼西亚 | Jakarta | Jakarta | 雅加达
+Malaysia | Malaysia | 马来西亚 | Kuala Lumpur | Kuala Lumpur | 吉隆坡
+Philippines | Philippines | 菲律宾 | Manila | Manila | 马尼拉
+Campuchia | Cambodia | 柬埔寨 | Phnôm Pênh | Phnom Penh | 金边
+Lào | Laos | 老挝 | Viêng Chăn | Vientiane | 万象
+Myanmar | Myanmar | 缅甸 | Naypyidaw | Naypyidaw | 内比都
+Hà Lan | Netherlands | 荷兰 | Amsterdam | Amsterdam | 阿姆斯特丹
+Bỉ | Belgium | 比利时 | Bruxelles | Brussels | 布鲁塞尔
+Thụy Sĩ | Switzerland | 瑞士 | Bern | Bern | 伯尔尼
+Áo | Austria | 奥地利 | Viên | Vienna | 维也纳
+Thụy Điển | Sweden | 瑞典 | Stockholm | Stockholm | 斯德哥尔摩
+Na Uy | Norway | 挪威 | Oslo | Oslo | 奥斯陆
+Đan Mạch | Denmark | 丹麦 | Copenhagen | Copenhagen | 哥本哈根
+Phần Lan | Finland | 芬兰 | Helsinki | Helsinki | 赫尔辛基
+Ba Lan | Poland | 波兰 | Warszawa | Warsaw | 华沙
+Bồ Đào Nha | Portugal | 葡萄牙 | Lisboa | Lisbon | 里斯本
+Hy Lạp | Greece | 希腊 | Athena | Athens | 雅典
+Ireland | Ireland | 爱尔兰 | Dublin | Dublin | 都柏林
+Séc | Czech Republic | 捷克 | Praha | Prague | 布拉格
+Hungary | Hungary | 匈牙利 | Budapest | Budapest | 布达佩斯
+Ukraine | Ukraine | 乌克兰 | Kyiv | Kyiv | 基辅
+Thổ Nhĩ Kỳ | Turkey | 土耳其 | Ankara | Ankara | 安卡拉
+Iran | Iran | 伊朗 | Tehran | Tehran | 德黑兰
+Iraq | Iraq | 伊拉克 | Baghdad | Baghdad | 巴格达
+Ả Rập Xê Út | Saudi Arabia | 沙特阿拉伯 | Riyadh | Riyadh | 利雅得
+Pakistan | Pakistan | 巴基斯坦 | Islamabad | Islamabad | 伊斯兰堡
+Bangladesh | Bangladesh | 孟加拉国 | Dhaka | Dhaka | 达卡
+Mexico | Mexico | 墨西哥 | Mexico City | Mexico City | 墨西哥城
+Argentina | Argentina | 阿根廷 | Buenos Aires | Buenos Aires | 布宜诺斯艾利斯
+Chile | Chile | 智利 | Santiago | Santiago | 圣地亚哥
+Peru | Peru | 秘鲁 | Lima | Lima | 利马
+Cuba | Cuba | 古巴 | La Habana | Havana | 哈瓦那
+Kenya | Kenya | 肯尼亚 | Nairobi | Nairobi | 内罗毕
+Nigeria | Nigeria | 尼日利亚 | Abuja | Abuja | 阿布贾
+Maroc | Morocco | 摩洛哥 | Rabat | Rabat | 拉巴特
+Algeria | Algeria | 阿尔及利亚 | Algiers | Algiers | 阿尔及尔
+Ethiopia | Ethiopia | 埃塞俄比亚 | Addis Ababa | Addis Ababa | 亚的斯亚贝巴
+New Zealand | New Zealand | 新西兰 | Wellington | Wellington | 惠灵顿
+Kazakhstan | Kazakhstan | 哈萨克斯坦 | Astana | Astana | 阿斯塔纳
+Colombia | Colombia | 哥伦比亚 | Bogotá | Bogotá | 波哥大
+
+#VERBS  (base | past | past participle)
+go | went | gone
+be | was/were | been
+have | had | had
+do | did | done
+say | said | said
+get | got | gotten
+make | made | made
+know | knew | known
+think | thought | thought
+take | took | taken
+see | saw | seen
+come | came | come
+give | gave | given
+find | found | found
+tell | told | told
+become | became | become
+leave | left | left
+feel | felt | felt
+put | put | put
+bring | brought | brought
+begin | began | begun
+keep | kept | kept
+hold | held | held
+write | wrote | written
+stand | stood | stood
+hear | heard | heard
+let | let | let
+mean | meant | meant
+set | set | set
+meet | met | met
+run | ran | run
+pay | paid | paid
+sit | sat | sat
+speak | spoke | spoken
+lead | led | led
+read | read | read
+grow | grew | grown
+lose | lost | lost
+fall | fell | fallen
+send | sent | sent
+build | built | built
+understand | understood | understood
+draw | drew | drawn
+break | broke | broken
+spend | spent | spent
+cut | cut | cut
+rise | rose | risen
+drive | drove | driven
+buy | bought | bought
+wear | wore | worn
+choose | chose | chosen
+seek | sought | sought
+throw | threw | thrown
+catch | caught | caught
+deal | dealt | dealt
+win | won | won
+forget | forgot | forgotten
+eat | ate | eaten
+drink | drank | drunk
+sing | sang | sung
+swim | swam | swum
+fly | flew | flown
+ride | rode | ridden
+sleep | slept | slept
+teach | taught | taught
+sell | sold | sold
+fight | fought | fought
+feed | fed | fed
+cost | cost | cost
+hit | hit | hit
+hurt | hurt | hurt
+shut | shut | shut
+spread | spread | spread
+ring | rang | rung
+sink | sank | sunk
+shake | shook | shaken
+steal | stole | stolen
+freeze | froze | frozen
+hide | hid | hidden
+bite | bit | bitten
+blow | blew | blown
+forgive | forgave | forgiven
+forbid | forbade | forbidden
+withdraw | withdrew | withdrawn
+undertake | undertook | undertaken
+overcome | overcame | overcome
+withstand | withstood | withstood
+arise | arose | arisen
+awake | awoke | awoken
+beat | beat | beaten
+bend | bent | bent
+bet | bet | bet
+bind | bound | bound
+bleed | bled | bled
+breed | bred | bred
+broadcast | broadcast | broadcast
+creep | crept | crept
+dig | dug | dug
+flee | fled | fled
+lay | laid | laid
+lend | lent | lent
+light | lit | lit
+mistake | mistook | mistaken
+overhear | overheard | overheard
+quit | quit | quit
+shine | shone | shone
+shoot | shot | shot
+show | showed | shown
+slide | slid | slid
+spin | spun | spun
+split | split | split
+stick | stuck | stuck
+sting | stung | stung
+strike | struck | struck
+swear | swore | sworn
+sweep | swept | swept
+swing | swung | swung
+tear | tore | torn
+weave | wove | woven
+weep | wept | wept
+wind | wound | wound
+
+#ELEMENTS  (Z | symbol | vi | en | zh)
+1 | H | hiđro | hydrogen | 氢
+2 | He | heli | helium | 氦
+3 | Li | liti | lithium | 锂
+4 | Be | beri | beryllium | 铍
+5 | B | bo | boron | 硼
+6 | C | cacbon | carbon | 碳
+7 | N | nitơ | nitrogen | 氮
+8 | O | oxi | oxygen | 氧
+9 | F | flo | fluorine | 氟
+10 | Ne | neon | neon | 氖
+11 | Na | natri | sodium | 钠
+12 | Mg | magie | magnesium | 镁
+13 | Al | nhôm | aluminium | 铝
+14 | Si | silic | silicon | 硅
+15 | P | photpho | phosphorus | 磷
+16 | S | lưu huỳnh | sulfur | 硫
+17 | Cl | clo | chlorine | 氯
+18 | Ar | agon | argon | 氩
+19 | K | kali | potassium | 钾
+20 | Ca | canxi | calcium | 钙
+21 | Sc | scanđi | scandium | 钪
+22 | Ti | titan | titanium | 钛
+23 | V | vanađi | vanadium | 钒
+24 | Cr | crom | chromium | 铬
+25 | Mn | mangan | manganese | 锰
+26 | Fe | sắt | iron | 铁
+27 | Co | coban | cobalt | 钴
+28 | Ni | niken | nickel | 镍
+29 | Cu | đồng | copper | 铜
+30 | Zn | kẽm | zinc | 锌
+31 | Ga | gali | gallium | 镓
+32 | Ge | gecmani | germanium | 锗
+33 | As | asen | arsenic | 砷
+34 | Se | selen | selenium | 硒
+35 | Br | brom | bromine | 溴
+36 | Kr | kripton | krypton | 氪
