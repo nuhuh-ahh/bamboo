@@ -443,6 +443,23 @@ bamboo --learn "Hang Sơn Đoòng" --pages 2  # tự tìm nguồn bằng DuckDuc
 
 Trên Windows có thể bấm đúp **`start-web.bat`** (tự build release nếu chưa có, chờ máy chủ sẵn sàng rồi tự mở trình duyệt; đổi cổng: `start-web.bat 9000`).
 
+### Đưa giao diện lên Cloudflare Workers (tuỳ chọn)
+
+Máy chủ BAMBOO là tiến trình Rust chạy cục bộ (đọc/ghi tệp, gọi `curl.exe`), không chạy trực tiếp trên Workers được. Worker trong `worker/index.js` + `wrangler.jsonc` phục vụ `web/index.html` dạng static asset và chuyển tiếp `/api/*` tới máy chủ BAMBOO qua biến `BACKEND_URL` (Cloudflare Tunnel hoặc VPS).
+
+```powershell
+# 1) Đưa máy chủ BAMBOO (đang chạy ở 127.0.0.1:8787) ra Internet, ví dụ Cloudflare Tunnel nhanh
+cloudflared tunnel --url http://127.0.0.1:8787     # → https://<random>.trycloudflare.com
+
+# 2) Khai báo backend cho Worker rồi deploy
+npx wrangler@latest whoami                         # chưa đăng nhập: npx wrangler@latest login
+npx wrangler@latest secret put BACKEND_URL         # dán URL ở bước 1
+npx wrangler@latest deploy                         # → https://bamboo.<tài-khoản>.workers.dev
+
+# Chạy thử local (tệp .dev.vars: BACKEND_URL=http://127.0.0.1:8787)
+npx wrangler@latest dev --port 8788
+```
+
 Máy chủ HTTP viết bằng thư viện chuẩn của Rust (`src/web.rs`, không crate ngoài), chỉ nghe trên
 `127.0.0.1`, phục vụ trang `web/index.html` nhúng sẵn trong tệp thực thi:
 
