@@ -1,0 +1,14 @@
+{
+  // Cloudflare Worker cho BAMBOO: static assets (web/index.html) + proxy /api/* tới BACKEND_URL.
+  // Triển khai:  npx wrangler deploy
+  // Chạy thử:    npx wrangler dev --port 8788
+  "name": "bamboo",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-28",
+  "assets": {
+    "directory": "./web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  }
+}
