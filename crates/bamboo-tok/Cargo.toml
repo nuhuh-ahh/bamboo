@@ -1,0 +1,20 @@
+[package]
+name = "bamboo-tok"
+version = "0.1.0"
+edition = "2021"
+description = "BPE tokenizer đa ngôn ngữ (Việt – Anh – Trung) viết tay 100% Rust thuần, 0 crate phụ thuộc"
+
+[lib]
+name = "bamboo_tok"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bamboo-tok"
+path = "src/bin/tok.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

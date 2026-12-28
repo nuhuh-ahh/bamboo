@@ -692,3 +692,34 @@ bamboo/
   trigger theo cụm từ đã bỏ dấu nên câu diễn đạt lạ có thể không kích hoạt kỹ năng.
 - Bản v0.4.0 không có trong mã nguồn dạng nhánh riêng (dự án không dùng git): bản cũ được giữ bằng
   tệp thực thi `bamboo-v0.4.0.exe`; bản v0.6.0 chạy `BAMBOO_AI=0` cho hành vi tương đương v0.4.0.
+
+## Lộ trình tự viết model bằng Rust thuần (`crates/`)
+
+Hướng đi "ruột Rust 100%" — tự viết từng mảnh của một LLM nhỏ (tokenizer → tensor/autograd → transformer → train → VLM), **0 crate phụ thuộc** (chỉ `std`), tách thành các crate riêng trong `crates/` để lõi BAMBOO ở gốc vẫn giữ nguyên 0 dependency.
+
+| Crate | Trạng thái | Nội dung |
+|---|---|---|
+| `crates/bamboo-tok` | ✅ xong (9 test) | Tokenizer **byte-level BPE** viết tay: học merges từ văn bản, encode/decode Việt–Anh–Trung–emoji không có `<unk>`; **chuẩn hoá tiếng Việt NFD → NFC** (bảng 12 nguyên âm × 6 thanh, gộp dấu mũ/trăng/móc + dấu thanh bất kể thứ tự); token đặc biệt `<\|endoftext\|>`, `<\|pad\|>`, `<\|user\|>`, `<\|assistant\|>`; lưu/nạp dạng văn bản hex; cache theo mảnh. |
+| `crates/bamboo-tensor` | ✅ xong (14 test) | **Tensor + autograd** (reverse-mode trên tape) + **GEMM AVX2+FMA** (fallback vô hướng, tự chia luồng bằng `std::thread::scope`): `add/sub/mul/div` có broadcasting, `scale/neg/exp/log/sqrt/rsqrt/tanh/sigmoid/relu/silu/gelu`, `sum_all/mean_all/sum_axis`, `reshape/transpose`, `matmul` (batch + broadcast), `embedding`, `softmax_last/log_softmax_last/cross_entropy`, `rmsnorm/layernorm`; **AdamW**; `Tape::mark/rewind` cắt đồ thị mỗi bước; `grad_check` so gradient giải tích với sai phân hữu hạn (7 nhóm test, gồm cả attention Q·Kᵀ→softmax→·V). |
+| `crates/bamboo-gpt` | ⏳ kế tiếp | Decoder kiểu Llama (RMSNorm, RoPE, GQA, SwiGLU) dựng trên `bamboo-tensor`; train model nhỏ 10–30M trên corpus vi/en. |
+| `crates/bamboo-engine` | ⏳ | Inference + KV cache + quantize Q4/Q8; nạp trọng số safetensors (Qwen/Llama) vào format riêng. |
+| `crates/bamboo-vlm` | ⏳ | ViT/SigLIP + projector; ảnh lấy RGB thô từ canvas của web (khỏi cần JPEG/PNG decoder trong Rust). |
+
+```bash
+# chạy test từng crate (0 dependency, chỉ cần cargo)
+cd crates/bamboo-tok    && cargo test --release
+cd crates/bamboo-tensor && cargo test --release
+
+# benchmark GEMM (đo trên Ryzen 3 3250U, 2 nhân/4 luồng, AVX2+FMA)
+cd crates/bamboo-tensor && cargo run --release --bin bamboo-bench
+#   512x512x512  : ~9.7 ms  → ~27.7 GFLOPS
+#   1024x1024x1024: ~82.7 ms → ~26.0 GFLOPS
+
+# học tokenizer từ corpus và kiểm tra round-trip/nén
+cd crates/bamboo-tok
+cargo run --release --bin bamboo-tok -- train 2048 bamboo.tok ../../data/kb_vi.txt ../../data/corpus_vi.txt
+cargo run --release --bin bamboo-tok -- check bamboo.tok ../../data/corpus_vi.txt
+#   → vocab=2048 merges=1788 | 5713 byte → 1371 token (4.17 byte/token) | round-trip: ĐẠT
+```
+
+Ghi chú: `bamboo-tensor` dùng tape tuyến tính nên mỗi bước học nên gọi `let base = tape.mark(); … tape.rewind(base);` để cắt đồ thị; các phép toán nhận `&mut Tape` nên viết tuần tự (`let h = t.matmul(x, w); let h = t.add(h, b);`).

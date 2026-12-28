@@ -1,0 +1,20 @@
+[package]
+name = "bamboo-tensor"
+version = "0.1.0"
+edition = "2021"
+description = "Tensor + autograd + GEMM (AVX2) viết tay 100% Rust thuần, 0 crate phụ thuộc — nền cho LLM của BAMBOO"
+
+[lib]
+name = "bamboo_tensor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bamboo-bench"
+path = "src/bin/bench.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
