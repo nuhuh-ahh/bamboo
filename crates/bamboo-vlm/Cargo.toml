@@ -1,0 +1,21 @@
+[package]
+name = "bamboo-vlm"
+version = "0.1.0"
+edition = "2021"
+description = "ViT nhỏ + projector viết tay bằng Rust thuần trên bamboo-tensor — tiền thân phần thị giác của BAMBOO (tự xem ảnh)"
+
+[lib]
+name = "bamboo_vlm"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bamboo-vlm"
+path = "src/bin/vlm.rs"
+
+[dependencies]
+bamboo-tensor = { path = "../bamboo-tensor" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

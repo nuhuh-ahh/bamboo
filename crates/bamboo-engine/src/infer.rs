@@ -1,7 +1,8 @@
-//! Engine suy luận thuần Rust cho model `BAMBOO-GPT` (không autograd, không tape):
+//! Engine suy luận thuần Rust cho model `BAMBOO-GPT` và model HuggingFace (Qwen2.5/Llama) (không autograd, không tape):
 //! - **KV cache**: mỗi token mới chỉ tính Q/K/V cho 1 vị trí, attention đọc K/V đã lưu → sinh chữ nhanh hơn nhiều so với chạy lại cả chuỗi.
-//! - **Lượng tử hoá khi nạp** (`QuantMode::Q8` / `Q4`): trọng số tuyến tính được lượng tử hoá theo khối 32, giảm RAM ~3,6× / ~6,4×.
-//! - Nạp model từ tệp `BAMBOO-GPT 1` (do `bamboo-gpt` lưu) hoặc từ [`GptModel`] đang có trong bộ nhớ.
+//! - **Lượng tử hoá khi nạp** (`QuantMode::Q8` / `Q4`): trọng số tuyến tính + bảng embedding được lượng tử hoá theo khối 32, giảm RAM ~3,6× / ~6,4×.
+//! - Nạp model từ tệp `BAMBOO-GPT 1` (do `bamboo-gpt` lưu), từ [`GptModel`] đang có trong bộ nhớ,
+//!   hoặc từ thư mục HuggingFace (`config.json` + `model.safetensors`, kiến trúc Qwen2/Llama).
 
 use std::path::Path;
 
@@ -42,11 +43,12 @@ impl QuantMode {
     }
 }
 
-/// Một lớp tuyến tính: hoặc `f32` đã chuyển vị `[out, in]`, hoặc ma trận lượng tử hoá.
+/// Một lớp tuyến tính: lưu `[out, in]` (hàng = đơn vị đầu ra) ở dạng `f32` hoặc lượng tử hoá, kèm bias tuỳ chọn.
+/// Dùng chung cho cả lớp Linear (`y = x·Wᵀ + b`) lẫn bảng embedding (`row(id)`).
 #[derive(Clone, Debug)]
 pub enum Linear {
-    F32 { rows: usize, cols: usize, data: Vec<f32> },
-    Quant(QuantMatrix),
+    F32 { rows: usize, cols: usize, data: Vec<f32>, bias: Option<Vec<f32>> },
+    Quant(QuantMatrix, Option<Vec<f32>>),
 }
 
 impl Linear {
@@ -60,20 +62,51 @@ impl Linear {
                         t[j * in_dim + i] = w[i * out_dim + j];
                     }
                 }
-                Linear::F32 { rows: out_dim, cols: in_dim, data: t }
+                Linear::F32 { rows: out_dim, cols: in_dim, data: t, bias: None }
             }
-            Some(k) => Linear::Quant(QuantMatrix::from_linear(w, in_dim, out_dim, k)),
+            Some(k) => Linear::Quant(QuantMatrix::from_linear(w, in_dim, out_dim, k), None),
         }
     }
 
-    /// `x [t, in] → y [t, out]`.
-    pub fn forward(&self, x: &[f32], t: usize) -> Vec<f32> {
+    /// `w` đã ở dạng `[out, in]` hàng ưu tiên (như trọng số PyTorch/HuggingFace).
+    pub fn from_rows(rows: usize, cols: usize, w: &[f32], bias: Option<Vec<f32>>, mode: QuantMode) -> Linear {
+        assert_eq!(w.len(), rows * cols, "Linear::from_rows: dữ liệu {} không khớp {}×{}", w.len(), rows, cols);
+        match mode.kind() {
+            None => Linear::F32 { rows, cols, data: w.to_vec(), bias },
+            Some(k) => Linear::Quant(QuantMatrix::from_rows(rows, cols, w, k), bias),
+        }
+    }
+
+    pub fn rows(&self) -> usize {
         match self {
-            Linear::F32 { rows, cols, data } => {
+            Linear::F32 { rows, .. } => *rows,
+            Linear::Quant(q, _) => q.rows,
+        }
+    }
+
+    pub fn cols(&self) -> usize {
+        match self {
+            Linear::F32 { cols, .. } => *cols,
+            Linear::Quant(q, _) => q.cols,
+        }
+    }
+
+    fn bias(&self) -> Option<&[f32]> {
+        match self {
+            Linear::F32 { bias, .. } => bias.as_deref(),
+            Linear::Quant(_, bias) => bias.as_deref(),
+        }
+    }
+
+    /// `x [t, in] → y [t, out]` (kèm bias nếu có).
+    pub fn forward(&self, x: &[f32], t: usize) -> Vec<f32> {
+        let rows = self.rows();
+        let mut out = match self {
+            Linear::F32 { cols, data, .. } => {
                 let mut out = vec![0.0f32; t * rows];
                 for ti in 0..t {
                     let xr = &x[ti * cols..(ti + 1) * cols];
-                    for j in 0..*rows {
+                    for j in 0..rows {
                         let wr = &data[j * cols..(j + 1) * cols];
                         let mut acc = 0.0f32;
                         for i in 0..*cols {
@@ -84,14 +117,38 @@ impl Linear {
                 }
                 out
             }
-            Linear::Quant(q) => q.matmul(x, t),
+            Linear::Quant(q, _) => q.matmul(x, t),
+        };
+        if let Some(b) = self.bias() {
+            for ti in 0..t {
+                let row = &mut out[ti * rows..(ti + 1) * rows];
+                for j in 0..rows {
+                    row[j] += b[j];
+                }
+            }
+        }
+        out
+    }
+
+    /// Chép hàng `idx` (dùng cho embedding lookup) vào `dst` (dài `cols`).
+    pub fn row_into(&self, idx: usize, dst: &mut [f32]) {
+        match self {
+            Linear::F32 { cols, data, .. } => {
+                dst[..*cols].copy_from_slice(&data[idx * cols..(idx + 1) * cols]);
+            }
+            Linear::Quant(q, _) => {
+                let bpr = q.blocks_per_row;
+                let _ = bpr;
+                let r = q.dequant_row(idx);
+                dst[..q.cols].copy_from_slice(&r);
+            }
         }
     }
 
     pub fn bytes(&self) -> usize {
         match self {
-            Linear::F32 { data, .. } => data.len() * 4,
-            Linear::Quant(q) => q.bytes(),
+            Linear::F32 { data, bias, .. } => data.len() * 4 + bias.as_ref().map(|b| b.len() * 4).unwrap_or(0),
+            Linear::Quant(q, bias) => q.bytes() + bias.as_ref().map(|b| b.len() * 4).unwrap_or(0),
         }
     }
 }
@@ -111,9 +168,11 @@ pub struct InferLayer {
 
 #[derive(Clone, Debug)]
 pub struct InferWeights {
-    pub tok_emb: Vec<f32>,
+    /// Bảng embedding `[vocab, dim]` (cũng là `lm_head` khi buộc chung trọng số).
+    pub tok_emb: Linear,
     pub layers: Vec<InferLayer>,
     pub norm_f: Vec<f32>,
+    /// `None` khi buộc chung với `tok_emb`.
     pub lm_head: Option<Linear>,
 }
 
@@ -155,9 +214,9 @@ impl KvCache {
 pub struct InferModel {
     pub cfg: GptConfig,
     pub quant: QuantMode,
-    w: InferWeights,
-    cos: Vec<f32>,
-    sin: Vec<f32>,
+    pub(crate) w: InferWeights,
+    pub(crate) cos: Vec<f32>,
+    pub(crate) sin: Vec<f32>,
 }
 
 impl InferModel {
@@ -166,7 +225,8 @@ impl InferModel {
         let cfg = m.cfg.clone();
         let d = cfg.dim;
         let kv = cfg.kv_dim();
-        let tok_emb = tape.data(m.w.tok_emb).to_vec();
+        let v = cfg.vocab_size;
+        let tok_emb = Linear::from_rows(v, d, tape.data(m.w.tok_emb), None, quant);
         let mut layers = Vec::with_capacity(cfg.n_layers);
         for l in &m.w.layers {
             layers.push(InferLayer {
@@ -182,7 +242,7 @@ impl InferModel {
             });
         }
         let norm_f = tape.data(m.w.norm_f).to_vec();
-        let lm_head = m.w.lm_head.map(|h| Linear::from_weight(tape.data(h), d, cfg.vocab_size, quant));
+        let lm_head = m.w.lm_head.map(|h| Linear::from_weight(tape.data(h), d, v, quant));
         let cos = tape.data(m.cos).to_vec();
         let sin = tape.data(m.sin).to_vec();
         InferModel { cfg, quant, w: InferWeights { tok_emb, layers, norm_f, lm_head }, cos, sin }
@@ -195,9 +255,24 @@ impl InferModel {
         Ok(InferModel::from_gpt(&tape, &m, quant))
     }
 
+    /// Tự nhận dạng: thư mục HuggingFace (`config.json` + `model.safetensors`) → [`InferModel::load_hf_dir`],
+    /// còn lại là tệp `BAMBOO-GPT 1`.
+    pub fn load_any(path: &Path, quant: QuantMode) -> Result<InferModel, String> {
+        if path.is_dir() {
+            Self::load_hf_dir(path, quant)
+        } else {
+            Self::load(path, quant)
+        }
+    }
+
+    /// Nạp model định dạng HuggingFace (Qwen2/Qwen2.5/Llama) từ thư mục: `config.json` + `model.safetensors`.
+    pub fn load_hf_dir(dir: &Path, quant: QuantMode) -> Result<InferModel, String> {
+        crate::hf::load_hf_model(dir, quant)
+    }
+
     /// Tổng byte trọng số đang giữ trong RAM.
     pub fn weights_bytes(&self) -> usize {
-        let mut total = self.w.tok_emb.len() * 4 + self.w.norm_f.len() * 4;
+        let mut total = self.w.tok_emb.bytes() + self.w.norm_f.len() * 4;
         for l in &self.w.layers {
             total += (l.attn_norm.len() + l.ffn_norm.len()) * 4;
             total += l.wq.bytes() + l.wk.bytes() + l.wv.bytes() + l.wo.bytes();
@@ -234,7 +309,7 @@ impl InferModel {
         for (i, &tok) in tokens.iter().enumerate() {
             let tok = tok as usize;
             assert!(tok < cfg.vocab_size, "token {} vượt quá vocab {}", tok, cfg.vocab_size);
-            x[i * d..(i + 1) * d].copy_from_slice(&self.w.tok_emb[tok * d..(tok + 1) * d]);
+            self.w.tok_emb.row_into(tok, &mut x[i * d..(i + 1) * d]);
         }
 
         for (li, layer) in self.w.layers.iter().enumerate() {
@@ -340,27 +415,18 @@ impl InferModel {
         let xf = rmsnorm_rows(&x, &self.w.norm_f, cfg.eps, t_len, d);
         match &self.w.lm_head {
             Some(lm) => lm.forward(&xf, t_len),
-            None => {
-                let v = cfg.vocab_size;
-                let mut out = vec![0.0f32; t_len * v];
-                for ti in 0..t_len {
-                    let xr = &xf[ti * d..(ti + 1) * d];
-                    for j in 0..v {
-                        let erow = &self.w.tok_emb[j * d..(j + 1) * d];
-                        let mut dot = 0.0f32;
-                        for i in 0..d {
-                            dot += xr[i] * erow[i];
-                        }
-                        out[ti * v + j] = dot;
-                    }
-                }
-                out
-            }
+            // buộc chung trọng số: dùng luôn bảng embedding [V, D] làm lm_head (x·Eᵀ → [T, V])
+            None => self.w.tok_emb.forward(&xf, t_len),
         }
     }
 
-    /// Sinh thêm tối đa `max_new` token dùng KV cache (prompt nạp 1 lần, mỗi token mới chỉ tính 1 vị trí).
+    /// Sinh thêm tối đa `max_new` token dùng KV cache, dừng khi gặp token EOS của `bamboo-tok`.
     pub fn generate(&self, prompt: &[u32], max_new: usize, temperature: f32, top_k: usize, seed: u64) -> Vec<u32> {
+        self.generate_stop(prompt, max_new, temperature, top_k, seed, &[EOS_ID])
+    }
+
+    /// Như [`InferModel::generate`] nhưng dừng khi gặp bất kỳ token nào trong `stop` (vd `<|im_end|>` của Qwen).
+    pub fn generate_stop(&self, prompt: &[u32], max_new: usize, temperature: f32, top_k: usize, seed: u64, stop: &[u32]) -> Vec<u32> {
         if prompt.is_empty() {
             return Vec::new();
         }
@@ -381,7 +447,7 @@ impl InferModel {
                 sample_token(row, temperature, top_k, &mut rng)
             };
             ids.push(next);
-            if next == EOS_ID {
+            if stop.contains(&next) {
                 break;
             }
             logits = self.forward_logits(&[next], &mut cache);

@@ -112,10 +112,28 @@ fn safetensors_tu_model_va_doc_lai() {
         .map(|((n, s), &h)| (n.clone(), s.clone(), tape.data(h).to_vec()))
         .collect();
     let bytes = SafeTensors::to_bytes(&tensors);
-    let st = SafeTensors::from_bytes(&bytes).expect("đọc được");
+    let st = SafeTensors::from_bytes(bytes).expect("đọc được");
     assert_eq!(st.len(), tensors.len());
     let expect = tensors.iter().find(|t| t.0 == "tok_emb").unwrap();
     assert_eq!(st.get_f32("tok_emb").unwrap(), expect.2);
     assert!(st.get("l0.wq").is_some());
     assert_eq!(st.get("l0.wq").unwrap().shape, vec![16, 16]);
+}
+
+/// Test với model Qwen2.5-0.5B-Instruct thật trên máy (chỉ chạy khi đặt BAMBOO_TEST_QWEN=1 vì nạp ~10 giây).
+#[test]
+fn qwen_that_tra_loi_dung_khi_bat_bien_moi_truong() {
+    if std::env::var("BAMBOO_TEST_QWEN").ok().as_deref() != Some("1") {
+        eprintln!("bỏ qua test Qwen thật (đặt BAMBOO_TEST_QWEN=1 để chạy)");
+        return;
+    }
+    let dir = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").expect("LOCALAPPDATA")).join("BAMBOO/models/qwen2.5-0.5b-instruct");
+    let tok = bamboo_tok::HfTokenizer::load(&dir).expect("nạp tokenizer Qwen");
+    let model = InferModel::load_hf_dir(&dir, QuantMode::Q8).expect("nạp model Qwen q8");
+    assert_eq!(model.cfg.n_layers, 24);
+    let ids = tok.encode_special(&bamboo_engine::chatml_prompt("Bạn là trợ lý trả lời ngắn gọn.", "Thủ đô của Việt Nam là gì?"));
+    let out = model.generate_stop(&ids, 24, 0.0, 0, 7, &bamboo_engine::QWEN_STOP);
+    let reply = tok.decode(&out[ids.len()..]);
+    assert!(reply.to_lowercase().contains("hà nội"), "câu trả lời lạ: {}", reply);
+    eprintln!("Qwen trả lời: {}", reply.trim());
 }

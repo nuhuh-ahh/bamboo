@@ -9,6 +9,7 @@ set "EXE=%~dp0target\release\bamboo.exe"
 set "URL=http://127.0.0.1:%PORT%/"
 
 rem --- Tu dong bat BAMBOO-Local neu da co model cuc bo trong %LOCALAPPDATA%\BAMBOO\models ---
+if not defined BAMBOO_LOCAL_MODEL if exist "%LOCALAPPDATA%\BAMBOO\models\qwen2.5-0.5b-instruct\config.json" set "BAMBOO_LOCAL_MODEL=%LOCALAPPDATA%\BAMBOO\models\qwen2.5-0.5b-instruct"
 if not defined BAMBOO_LOCAL_MODEL if exist "%LOCALAPPDATA%\BAMBOO\models\bamboo-local.bin" set "BAMBOO_LOCAL_MODEL=%LOCALAPPDATA%\BAMBOO\models\bamboo-local.bin"
 
 rem --- Neu web da chay san tren cong nay thi chi mo trinh duyet ---

@@ -6,10 +6,12 @@
 //! - Lưu/nạp tokenizer dạng văn bản hex; có token đặc biệt cho chat (`<|user|>`, `<|assistant|>`…).
 
 pub mod bpe;
+pub mod hf;
 pub mod normalize;
 
 pub use bpe::{
     pretokenize, BpeTokenizer, FIRST_MERGE_ID, N_BYTE_TOKENS, SPECIAL_ASSISTANT, SPECIAL_END_OF_TEXT, SPECIAL_PAD,
     SPECIAL_TOKENS, SPECIAL_USER,
 };
+pub use hf::{pretokenize_qwen, HfTokenizer, QWEN_ENDOFTEXT, QWEN_IM_END, QWEN_IM_START};
 pub use normalize::{is_combining_mark, normalize_vi};

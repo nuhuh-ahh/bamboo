@@ -37,18 +37,24 @@ impl Dtype {
 pub struct SafeTensor {
     pub dtype: Dtype,
     pub shape: Vec<usize>,
-    /// Byte thô của tensor (đúng thứ tự hàng ưu tiên, little-endian).
-    pub data: Vec<u8>,
+    /// Vùng byte của tensor trong buffer gốc `[start, end)` (zero-copy).
+    start: usize,
+    end: usize,
 }
 
 impl SafeTensor {
     pub fn numel(&self) -> usize {
         self.shape.iter().product()
     }
+    pub fn nbytes(&self) -> usize {
+        self.end - self.start
+    }
 }
 
+/// Bộ tensor đọc từ tệp safetensors — giữ toàn bộ tệp trong một buffer và trỏ vào đó (không nhân đôi RAM).
 #[derive(Clone, Debug)]
 pub struct SafeTensors {
+    buf: Vec<u8>,
     tensors: Vec<(String, SafeTensor)>,
     index: HashMap<String, usize>,
 }
@@ -88,10 +94,11 @@ pub fn bf16_to_f32(b: u16) -> f32 {
 impl SafeTensors {
     pub fn from_file(path: &Path) -> Result<SafeTensors, String> {
         let bytes = fs::read(path).map_err(|e| format!("không đọc được {}: {}", path.display(), e))?;
-        SafeTensors::from_bytes(&bytes)
+        SafeTensors::from_bytes(bytes)
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<SafeTensors, String> {
+    /// Nhận quyền sở hữu toàn bộ tệp (zero-copy: tensor chỉ là khoảng offset trong buffer).
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<SafeTensors, String> {
         if bytes.len() < 8 {
             return Err("tệp safetensors quá ngắn".into());
         }
@@ -102,7 +109,7 @@ impl SafeTensors {
         let header_str = std::str::from_utf8(&bytes[8..8 + header_len]).map_err(|_| "header safetensors không phải UTF-8".to_string())?;
         let header = parse_json(header_str)?;
         let data_start = 8 + header_len;
-        let data = &bytes[data_start..];
+        let data_len = bytes.len() - data_start;
         let pairs = match header {
             Json::Obj(p) => p,
             _ => return Err("header safetensors phải là JSON object".into()),
@@ -125,16 +132,13 @@ impl SafeTensors {
             }
             let start = offs[0].as_u64().ok_or_else(|| format!("offset đầu lỗi ở '{}'", name))? as usize;
             let end = offs[1].as_u64().ok_or_else(|| format!("offset cuối lỗi ở '{}'", name))? as usize;
-            if start > end || end > data.len() {
-                return Err(format!("vùng dữ liệu của '{}' vượt quá tệp ({}..{} / {})", name, start, end, data.len()));
+            if start > end || end > data_len {
+                return Err(format!("vùng dữ liệu của '{}' vượt quá tệp ({}..{} / {})", name, start, end, data_len));
             }
             index.insert(name.clone(), tensors.len());
-            tensors.push((
-                name,
-                SafeTensor { dtype: Dtype::from_str(dtype_s), shape, data: data[start..end].to_vec() },
-            ));
+            tensors.push((name, SafeTensor { dtype: Dtype::from_str(dtype_s), shape, start: data_start + start, end: data_start + end }));
         }
-        Ok(SafeTensors { tensors, index })
+        Ok(SafeTensors { buf: bytes, tensors, index })
     }
 
     pub fn len(&self) -> usize {
@@ -153,10 +157,15 @@ impl SafeTensors {
         self.index.get(name).and_then(|&i| self.tensors.get(i)).map(|(_, t)| t)
     }
 
+    /// Byte thô của tensor (không copy).
+    pub fn bytes_of(&self, name: &str) -> Option<&[u8]> {
+        self.get(name).map(|t| &self.buf[t.start..t.end])
+    }
+
     /// Lấy dữ liệu tensor dưới dạng `f32` (tự chuyển F16/BF16; lỗi nếu kiểu khác).
     pub fn get_f32(&self, name: &str) -> Result<Vec<f32>, String> {
         let t = self.get(name).ok_or_else(|| format!("không có tensor '{}'", name))?;
-        tensor_to_f32(t)
+        tensor_to_f32(t.dtype, &self.buf[t.start..t.end], t.numel())
     }
 
     /// Ghi danh sách tensor `(tên, shape, dữ liệu f32)` thành tệp safetensors (sắp xếp tên cho tất định).
@@ -200,26 +209,25 @@ impl SafeTensors {
     }
 }
 
-fn tensor_to_f32(t: &SafeTensor) -> Result<Vec<f32>, String> {
-    let n = t.numel();
-    match t.dtype {
+fn tensor_to_f32(dtype: Dtype, data: &[u8], n: usize) -> Result<Vec<f32>, String> {
+    match dtype {
         Dtype::F32 => {
-            if t.data.len() != n * 4 {
-                return Err(format!("tensor F32: {} byte không khớp {} phần tử", t.data.len(), n));
+            if data.len() != n * 4 {
+                return Err(format!("tensor F32: {} byte không khớp {} phần tử", data.len(), n));
             }
-            Ok(t.data.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+            Ok(data.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
         }
         Dtype::F16 => {
-            if t.data.len() != n * 2 {
-                return Err(format!("tensor F16: {} byte không khớp {} phần tử", t.data.len(), n));
+            if data.len() != n * 2 {
+                return Err(format!("tensor F16: {} byte không khớp {} phần tử", data.len(), n));
             }
-            Ok(t.data.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
+            Ok(data.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
         }
         Dtype::BF16 => {
-            if t.data.len() != n * 2 {
-                return Err(format!("tensor BF16: {} byte không khớp {} phần tử", t.data.len(), n));
+            if data.len() != n * 2 {
+                return Err(format!("tensor BF16: {} byte không khớp {} phần tử", data.len(), n));
             }
-            Ok(t.data.chunks_exact(2).map(|c| bf16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
+            Ok(data.chunks_exact(2).map(|c| bf16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
         }
         other => Err(format!("không hỗ trợ chuyển kiểu {:?} sang f32", other)),
     }
@@ -244,9 +252,9 @@ fn escape_json(s: &str) -> String {
 // ---------------------------------------------------------------- JSON tối giản (đủ cho header safetensors)
 
 #[derive(Debug, Clone)]
-enum Json {
+pub enum Json {
     Null,
-    Bool,
+    Bool(bool),
     Num(f64),
     Str(String),
     Arr(Vec<Json>),
@@ -254,25 +262,37 @@ enum Json {
 }
 
 impl Json {
-    fn get(&self, key: &str) -> Option<&Json> {
+    pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Obj(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
-    fn as_str(&self) -> Option<&str> {
+    pub fn as_str(&self) -> Option<&str> {
         match self {
             Json::Str(s) => Some(s.as_str()),
             _ => None,
         }
     }
-    fn as_arr(&self) -> Option<&[Json]> {
+    pub fn as_arr(&self) -> Option<&[Json]> {
         match self {
             Json::Arr(a) => Some(a.as_slice()),
             _ => None,
         }
     }
-    fn as_u64(&self) -> Option<u64> {
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Json::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Json::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+    pub fn as_u64(&self) -> Option<u64> {
         match self {
             Json::Num(n) if *n >= 0.0 && n.fract() == 0.0 => Some(*n as u64),
             _ => None,
@@ -280,7 +300,7 @@ impl Json {
     }
 }
 
-fn parse_json(s: &str) -> Result<Json, String> {
+pub fn parse_json(s: &str) -> Result<Json, String> {
     let mut p = JsonParser { b: s.as_bytes(), i: 0 };
     p.skip_ws();
     let v = p.value()?;
@@ -319,8 +339,8 @@ impl<'a> JsonParser<'a> {
             Some(b'{') => self.object(),
             Some(b'[') => self.array(),
             Some(b'"') => Ok(Json::Str(self.string()?)),
-            Some(b't') => self.literal("true", Json::Bool),
-            Some(b'f') => self.literal("false", Json::Bool),
+            Some(b't') => self.literal("true", Json::Bool(true)),
+            Some(b'f') => self.literal("false", Json::Bool(false)),
             Some(b'n') => self.literal("null", Json::Null),
             Some(c) if c == b'-' || c.is_ascii_digit() => self.number(),
             _ => Err(format!("JSON: giá trị không hợp lệ tại vị trí {}", self.i)),
@@ -419,9 +439,17 @@ impl<'a> JsonParser<'a> {
                 }
                 c if c < 0x80 => out.push(c as char),
                 _ => {
-                    // ký tự UTF-8 nhiều byte: giải mã từ vị trí hiện tại
+                    // ký tự UTF-8 nhiều byte: chỉ giải mã đúng số byte của ký tự này (không quét cả phần còn lại)
                     let start = self.i - 1;
-                    let rest = std::str::from_utf8(&self.b[start..]).map_err(|_| "JSON: UTF-8 lỗi".to_string())?;
+                    let len = if c >= 0xF0 {
+                        4
+                    } else if c >= 0xE0 {
+                        3
+                    } else {
+                        2
+                    };
+                    let end = (start + len).min(self.b.len());
+                    let rest = std::str::from_utf8(&self.b[start..end]).map_err(|_| "JSON: UTF-8 lỗi".to_string())?;
                     let ch = rest.chars().next().ok_or_else(|| "JSON: chuỗi lỗi".to_string())?;
                     self.i = start + ch.len_utf8();
                     out.push(ch);
@@ -451,7 +479,7 @@ mod tests {
             ("a".to_string(), vec![3], vec![0.0f32, 42.0, -7.5]),
         ];
         let bytes = SafeTensors::to_bytes(&tensors);
-        let st = SafeTensors::from_bytes(&bytes).expect("đọc được");
+        let st = SafeTensors::from_bytes(bytes).expect("đọc được");
         assert_eq!(st.len(), 2);
         assert_eq!(st.names(), vec!["a", "b"]); // đã sắp xếp tên
         assert_eq!(st.get_f32("a").unwrap(), vec![0.0f32, 42.0, -7.5]);
@@ -471,7 +499,7 @@ mod tests {
         bytes.extend_from_slice(&0xC000u16.to_le_bytes());
         bytes.extend_from_slice(&0x3F80u16.to_le_bytes());
         bytes.extend_from_slice(&0x3F00u16.to_le_bytes());
-        let st = SafeTensors::from_bytes(&bytes).expect("đọc được");
+        let st = SafeTensors::from_bytes(bytes).expect("đọc được");
         assert_eq!(st.len(), 2);
         assert_eq!(st.get_f32("a").unwrap(), vec![1.0f32, -2.0]);
         assert_eq!(st.get_f32("b").unwrap(), vec![1.0f32, 0.5]);
@@ -481,15 +509,15 @@ mod tests {
 
     #[test]
     fn tep_hong_bao_loi_ro_rang() {
-        assert!(SafeTensors::from_bytes(b"abc").is_err());
+        assert!(SafeTensors::from_bytes(b"abc".to_vec()).is_err());
         let mut bad = Vec::new();
         bad.extend_from_slice(&999u64.to_le_bytes());
-        assert!(SafeTensors::from_bytes(&bad).is_err());
+        assert!(SafeTensors::from_bytes(bad).is_err());
         let header = r#"{"x":{"dtype":"F32","shape":[4],"data_offsets":[0,16]}}"#;
         let mut trunc = Vec::new();
         trunc.extend_from_slice(&(header.len() as u64).to_le_bytes());
         trunc.extend_from_slice(header.as_bytes());
         trunc.extend_from_slice(&[0u8; 8]); // thiếu 8 byte
-        assert!(SafeTensors::from_bytes(&trunc).is_err());
+        assert!(SafeTensors::from_bytes(trunc).is_err());
     }
 }

@@ -113,28 +113,76 @@ pub fn dequantize_q4(q: &[u8], scales: &[f32], len: usize) -> Vec<f32> {
     out
 }
 
+/// Lượng tử hoá một khối hàng liên tiếp `w [rows, cols]` → `(dữ liệu nén, scale từng khối)`.
+fn quantize_rows(cols: usize, bpr: usize, w: &[f32], kind: QuantKind) -> (QData, Vec<f32>) {
+    let rows = if cols == 0 { 0 } else { w.len() / cols };
+    let mut scales = Vec::with_capacity(rows * bpr);
+    match kind {
+        QuantKind::Q8 => {
+            let mut q = Vec::with_capacity(rows * bpr * BLOCK);
+            for r in 0..rows {
+                let (qr, sr) = quantize_q8(&w[r * cols..(r + 1) * cols]);
+                q.extend_from_slice(&qr);
+                scales.extend_from_slice(&sr);
+            }
+            (QData::Q8(q), scales)
+        }
+        QuantKind::Q4 => {
+            let mut q = Vec::with_capacity(rows * bpr * (BLOCK / 2));
+            for r in 0..rows {
+                let (qr, sr) = quantize_q4(&w[r * cols..(r + 1) * cols]);
+                q.extend_from_slice(&qr);
+                scales.extend_from_slice(&sr);
+            }
+            (QData::Q4(q), scales)
+        }
+    }
+}
+
 impl QuantMatrix {
     /// Lượng tử hoá ma trận trọng số `w` shape `[rows, cols]` (hàng ưu tiên, mỗi hàng liên tiếp).
+    /// Ma trận lớn được chia hàng cho nhiều luồng (`std::thread::scope`) cho nhanh.
     pub fn from_rows(rows: usize, cols: usize, w: &[f32], kind: QuantKind) -> QuantMatrix {
         assert_eq!(w.len(), rows * cols, "QuantMatrix: dữ liệu {} không khớp {}×{}", w.len(), rows, cols);
         let bpr = blocks_for(cols);
+        let work = rows.saturating_mul(cols);
+        let avail = std::thread::available_parallelism().map(|x| x.get()).unwrap_or(1);
+        let threads = if work >= 200_000 { avail.min(4).min(rows.max(1)) } else { 1 };
+        if threads <= 1 {
+            let (data, scales) = quantize_rows(cols, bpr, w, kind);
+            return QuantMatrix { rows, cols, kind, blocks_per_row: bpr, scales, data };
+        }
+        let chunk = (rows + threads - 1) / threads;
+        let mut parts: Vec<(QData, Vec<f32>)> = Vec::new();
+        std::thread::scope(|s| {
+            let mut handles = Vec::new();
+            for w_chunk in w.chunks(chunk * cols) {
+                let kind = kind;
+                handles.push(s.spawn(move || quantize_rows(cols, bpr, w_chunk, kind)));
+            }
+            for h in handles {
+                parts.push(h.join().expect("luồng lượng tử hoá lỗi"));
+            }
+        });
         let mut scales = Vec::with_capacity(rows * bpr);
         match kind {
             QuantKind::Q8 => {
                 let mut q = Vec::with_capacity(rows * bpr * BLOCK);
-                for r in 0..rows {
-                    let (qr, sr) = quantize_q8(&w[r * cols..(r + 1) * cols]);
-                    q.extend_from_slice(&qr);
-                    scales.extend_from_slice(&sr);
+                for (d, sc) in parts {
+                    if let QData::Q8(v) = d {
+                        q.extend_from_slice(&v);
+                    }
+                    scales.extend_from_slice(&sc);
                 }
                 QuantMatrix { rows, cols, kind, blocks_per_row: bpr, scales, data: QData::Q8(q) }
             }
             QuantKind::Q4 => {
                 let mut q = Vec::with_capacity(rows * bpr * (BLOCK / 2));
-                for r in 0..rows {
-                    let (qr, sr) = quantize_q4(&w[r * cols..(r + 1) * cols]);
-                    q.extend_from_slice(&qr);
-                    scales.extend_from_slice(&sr);
+                for (d, sc) in parts {
+                    if let QData::Q4(v) = d {
+                        q.extend_from_slice(&v);
+                    }
+                    scales.extend_from_slice(&sc);
                 }
                 QuantMatrix { rows, cols, kind, blocks_per_row: bpr, scales, data: QData::Q4(q) }
             }
@@ -173,49 +221,213 @@ impl QuantMatrix {
     }
 
     /// Nhân `x [t, cols] × Wᵀ [cols, rows] → [t, rows]` trực tiếp trên trọng số đã lượng tử hoá.
+    /// - `t == 1` (decode): tự chia hàng cho các luồng (`std::thread::scope`) khi ma trận đủ lớn.
+    /// - `t > 1` (prefill): chạy từng token qua cùng kernel.
     pub fn matmul(&self, x: &[f32], t: usize) -> Vec<f32> {
-        let cols = self.cols;
-        let rows = self.rows;
-        let bpr = self.blocks_per_row;
-        assert_eq!(x.len(), t * cols, "QuantMatrix::matmul: x có {} phần tử, cần {}", x.len(), t * cols);
-        let mut out = vec![0.0f32; t * rows];
-        for ti in 0..t {
-            let xr = &x[ti * cols..(ti + 1) * cols];
-            for j in 0..rows {
-                let sc = &self.scales[j * bpr..(j + 1) * bpr];
-                let mut acc = 0.0f32;
-                match &self.data {
-                    QData::Q8(q) => {
-                        let qrow = &q[j * bpr * BLOCK..(j + 1) * bpr * BLOCK];
-                        for b in 0..bpr {
-                            let start = b * BLOCK;
-                            let end = (start + BLOCK).min(cols);
-                            let qb = &qrow[b * BLOCK..b * BLOCK + BLOCK];
-                            let mut dot = 0.0f32;
-                            for i in start..end {
-                                dot += xr[i] * qb[i - start] as f32;
-                            }
-                            acc += dot * sc[b];
-                        }
+        assert_eq!(x.len(), t * self.cols, "QuantMatrix::matmul: x có {} phần tử, cần {}", x.len(), t * self.cols);
+        if t == 0 || self.rows == 0 || self.cols == 0 {
+            return vec![0.0f32; t * self.rows];
+        }
+        if t == 1 {
+            let work = self.rows as u64 * self.cols as u64;
+            let avail = std::thread::available_parallelism().map(|z| z.get()).unwrap_or(1);
+            let threads = if work >= 1_500_000 { avail.min(4).min(self.rows) } else { 1 };
+            if threads <= 1 {
+                return self.dot_rows(&x[..self.cols], 0, self.rows);
+            }
+            let chunk = (self.rows + threads - 1) / threads;
+            let mut out = vec![0.0f32; self.rows];
+            std::thread::scope(|scope| {
+                for (ci, out_chunk) in out.chunks_mut(chunk).enumerate() {
+                    let r0 = ci * chunk;
+                    let r1 = r0 + out_chunk.len();
+                    let xr = &x[..self.cols];
+                    scope.spawn(move || {
+                        let part = self.dot_rows(xr, r0, r1);
+                        out_chunk.copy_from_slice(&part);
+                    });
+                }
+            });
+            return out;
+        }
+        let work = t as u64 * self.rows as u64 * self.cols as u64;
+        let avail = std::thread::available_parallelism().map(|z| z.get()).unwrap_or(1);
+        let threads = if work >= 1_500_000 && t >= 2 { avail.min(4).min(t) } else { 1 };
+        let mut out = vec![0.0f32; t * self.rows];
+        if threads <= 1 {
+            for ti in 0..t {
+                let part = self.dot_rows(&x[ti * self.cols..(ti + 1) * self.cols], 0, self.rows);
+                out[ti * self.rows..(ti + 1) * self.rows].copy_from_slice(&part);
+            }
+            return out;
+        }
+        let chunk_t = (t + threads - 1) / threads;
+        std::thread::scope(|scope| {
+            for (ci, out_chunk) in out.chunks_mut(chunk_t * self.rows).enumerate() {
+                let t0 = ci * chunk_t;
+                let nt = out_chunk.len() / self.rows;
+                let x_slice = &x[t0 * self.cols..(t0 + nt) * self.cols];
+                scope.spawn(move || {
+                    for ti in 0..nt {
+                        let part = self.dot_rows(&x_slice[ti * self.cols..(ti + 1) * self.cols], 0, self.rows);
+                        out_chunk[ti * self.rows..(ti + 1) * self.rows].copy_from_slice(&part);
                     }
-                    QData::Q4(q) => {
-                        let qrow = &q[j * bpr * (BLOCK / 2)..(j + 1) * bpr * (BLOCK / 2)];
-                        for b in 0..bpr {
-                            let start = b * BLOCK;
-                            let end = (start + BLOCK).min(cols);
-                            let qb = &qrow[b * (BLOCK / 2)..(b + 1) * (BLOCK / 2)];
-                            let mut dot = 0.0f32;
-                            for i in start..end {
-                                let idx = i - start;
-                                let byte = qb[idx / 2];
-                                let nib = if idx % 2 == 0 { byte & 0x0f } else { byte >> 4 };
-                                dot += xr[i] * (nib as f32 - 8.0);
-                            }
-                            acc += dot * sc[b];
+                });
+            }
+        });
+        out
+    }
+
+    /// Tính `x [cols] × Wᵀ` cho các hàng `r0..r1` → vec độ dài `r1 - r0` (AVX2+FMA nếu có).
+    fn dot_rows(&self, x: &[f32], r0: usize, r1: usize) -> Vec<f32> {
+        #[cfg(target_arch = "x86_64")]
+        {
+            if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+                return unsafe { self.dot_rows_avx2(x, r0, r1) };
+            }
+        }
+        self.dot_rows_scalar(x, r0, r1)
+    }
+
+    fn dot_rows_scalar(&self, x: &[f32], r0: usize, r1: usize) -> Vec<f32> {
+        let cols = self.cols;
+        let bpr = self.blocks_per_row;
+        let mut out = vec![0.0f32; r1 - r0];
+        for j in r0..r1 {
+            let sc = &self.scales[j * bpr..(j + 1) * bpr];
+            let mut acc = 0.0f32;
+            match &self.data {
+                QData::Q8(q) => {
+                    let qrow = &q[j * bpr * BLOCK..(j + 1) * bpr * BLOCK];
+                    for b in 0..bpr {
+                        let start = b * BLOCK;
+                        let end = (start + BLOCK).min(cols);
+                        let qb = &qrow[b * BLOCK..b * BLOCK + BLOCK];
+                        let mut dot = 0.0f32;
+                        for i in start..end {
+                            dot += x[i] * qb[i - start] as f32;
                         }
+                        acc += dot * sc[b];
                     }
                 }
-                out[ti * rows + j] = acc;
+                QData::Q4(q) => {
+                    let qrow = &q[j * bpr * (BLOCK / 2)..(j + 1) * bpr * (BLOCK / 2)];
+                    for b in 0..bpr {
+                        let start = b * BLOCK;
+                        let end = (start + BLOCK).min(cols);
+                        let qb = &qrow[b * (BLOCK / 2)..(b + 1) * (BLOCK / 2)];
+                        let mut dot = 0.0f32;
+                        for i in start..end {
+                            let idx = i - start;
+                            let byte = qb[idx / 2];
+                            let nib = if idx % 2 == 0 { byte & 0x0f } else { byte >> 4 };
+                            dot += x[i] * (nib as f32 - 8.0);
+                        }
+                        acc += dot * sc[b];
+                    }
+                }
+            }
+            out[j - r0] = acc;
+        }
+        out
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,fma")]
+    unsafe fn dot_rows_avx2(&self, x: &[f32], r0: usize, r1: usize) -> Vec<f32> {
+        use std::arch::x86_64::*;
+        let cols = self.cols;
+        let bpr = self.blocks_per_row;
+        let full_blocks = cols / BLOCK;
+        let has_tail = cols % BLOCK != 0;
+        let mut out = vec![0.0f32; r1 - r0];
+        #[inline(always)]
+        unsafe fn hsum(v: __m256) -> f32 {
+            let hi = _mm256_extractf128_ps(v, 1);
+            let lo = _mm256_castps256_ps128(v);
+            let s128 = _mm_add_ps(lo, hi);
+            let shuf = _mm_movehdup_ps(s128);
+            let sums = _mm_add_ps(s128, shuf);
+            let shuf2 = _mm_movehl_ps(sums, sums);
+            let s1 = _mm_add_ss(sums, shuf2);
+            _mm_cvtss_f32(s1)
+        }
+        let xr = x.as_ptr();
+        match &self.data {
+            QData::Q8(q) => {
+                let qptr = q.as_ptr();
+                for j in r0..r1 {
+                    let sc = &self.scales[j * bpr..(j + 1) * bpr];
+                    let qrow = qptr.add(j * bpr * BLOCK);
+                    let mut sum = _mm256_setzero_ps();
+                    for b in 0..full_blocks {
+                        let qp = qrow.add(b * BLOCK);
+                        let xp = xr.add(b * BLOCK);
+                        let sv = _mm256_set1_ps(sc[b]);
+                        for g in 0..4 {
+                            let q8 = _mm_loadl_epi64(qp.add(g * 8) as *const __m128i);
+                            let qf = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(q8));
+                            let qf = _mm256_mul_ps(qf, sv);
+                            let xv = _mm256_loadu_ps(xp.add(g * 8));
+                            sum = _mm256_fmadd_ps(xv, qf, sum);
+                        }
+                    }
+                    let mut acc = hsum(sum);
+                    if has_tail {
+                        let b = full_blocks;
+                        let start = b * BLOCK;
+                        let mut dot = 0.0f32;
+                        for i in start..cols {
+                            dot += *xr.add(i) * *qrow.add(b * BLOCK + (i - start)) as f32;
+                        }
+                        acc += dot * sc[b];
+                    }
+                    out[j - r0] = acc;
+                }
+            }
+            QData::Q4(q) => {
+                let qptr = q.as_ptr();
+                let mask0f = _mm_set1_epi8(0x0f);
+                let eight = _mm_set1_epi8(8);
+                for j in r0..r1 {
+                    let sc = &self.scales[j * bpr..(j + 1) * bpr];
+                    let qrow = qptr.add(j * bpr * (BLOCK / 2));
+                    let mut sum = _mm256_setzero_ps();
+                    for b in 0..full_blocks {
+                        let qp = qrow.add(b * (BLOCK / 2));
+                        let xp = xr.add(b * BLOCK);
+                        let raw = _mm_loadu_si128(qp as *const __m128i);
+                        let lo = _mm_and_si128(raw, mask0f);
+                        let hi = _mm_and_si128(_mm_srli_epi16(raw, 4), mask0f);
+                        let lo = _mm_sub_epi8(lo, eight);
+                        let hi = _mm_sub_epi8(hi, eight);
+                        let v0 = _mm_unpacklo_epi8(lo, hi);
+                        let v1 = _mm_unpackhi_epi8(lo, hi);
+                        let sv = _mm256_set1_ps(sc[b]);
+                        let parts = [v0, _mm_srli_si128(v0, 8), v1, _mm_srli_si128(v1, 8)];
+                        for (g, part) in parts.iter().enumerate() {
+                            let qf = _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(*part));
+                            let qf = _mm256_mul_ps(qf, sv);
+                            let xv = _mm256_loadu_ps(xp.add(g * 8));
+                            sum = _mm256_fmadd_ps(xv, qf, sum);
+                        }
+                    }
+                    let mut acc = hsum(sum);
+                    if has_tail {
+                        let b = full_blocks;
+                        let start = b * BLOCK;
+                        let qb = qrow.add(b * (BLOCK / 2));
+                        let mut dot = 0.0f32;
+                        for i in start..cols {
+                            let idx = i - start;
+                            let byte = *qb.add(idx / 2);
+                            let nib = if idx % 2 == 0 { byte & 0x0f } else { byte >> 4 };
+                            dot += *xr.add(i) * (nib as f32 - 8.0);
+                        }
+                        acc += dot * sc[b];
+                    }
+                    out[j - r0] = acc;
+                }
             }
         }
         out
