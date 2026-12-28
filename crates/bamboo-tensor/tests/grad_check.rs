@@ -211,6 +211,48 @@ fn grad_rmsnorm_va_layernorm() {
 }
 
 #[test]
+fn grad_permute_repeat_heads_rope() {
+    let mut rng = Lcg::new(11);
+    let x = rng.vec(2 * 3 * 4, 0.8);
+    check(
+        &[(&[2, 3, 4], x)],
+        |t, h| {
+            let p = t.permute(h[0], &[1, 0, 2]); // [3,2,4]
+            let pp = t.mul(p, p);
+            t.sum_all(pp)
+        },
+        "permute [1,0,2]",
+    );
+
+    let kv = rng.vec(2 * 3 * 4, 0.7);
+    check(
+        &[(&[2, 3, 4], kv)],
+        |t, h| {
+            let r = t.repeat_heads(h[0], 3); // [6,3,4]
+            let rr = t.mul(r, r);
+            t.mean_all(rr)
+        },
+        "repeat_heads (GQA)",
+    );
+
+    // RoPE: x [T=4, H=2, hd=6], cos/sin [4, 3] cố định
+    let xr = rng.vec(4 * 2 * 6, 0.9);
+    let cosd: Vec<f32> = (0..12).map(|i| ((i as f32) * 0.31).cos()).collect();
+    let sind: Vec<f32> = (0..12).map(|i| ((i as f32) * 0.31).sin()).collect();
+    check(
+        &[(&[4, 2, 6], xr)],
+        |t, h| {
+            let cos = t.leaf(&[4, 3], cosd.clone());
+            let sin = t.leaf(&[4, 3], sind.clone());
+            let r = t.rope(h[0], cos, sin);
+            let rr = t.mul(r, r);
+            t.mean_all(rr)
+        },
+        "rope",
+    );
+}
+
+#[test]
 fn grad_attention_kieu_transformer() {
     let mut rng = Lcg::new(7);
     let tlen = 4usize;

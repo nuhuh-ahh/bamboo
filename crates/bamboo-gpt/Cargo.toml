@@ -1,0 +1,22 @@
+[package]
+name = "bamboo-gpt"
+version = "0.1.0"
+edition = "2021"
+description = "Decoder kiểu Llama (RMSNorm, RoPE, GQA, SwiGLU) viết tay bằng Rust thuần trên bamboo-tensor — train + sinh chữ, 0 crate ngoài"
+
+[lib]
+name = "bamboo_gpt"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bamboo-gpt"
+path = "src/bin/gpt.rs"
+
+[dependencies]
+bamboo-tensor = { path = "../bamboo-tensor" }
+bamboo-tok = { path = "../bamboo-tok" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

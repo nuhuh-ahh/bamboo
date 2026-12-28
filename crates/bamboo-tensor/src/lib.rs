@@ -42,6 +42,9 @@ enum Op {
     SumAxis(T, usize, bool),
     Reshape(T),
     Transpose(T),
+    Permute(T, Vec<usize>),
+    RepeatHeads(T, usize),
+    Rope { x: T, cos: T, sin: T },
     MatMul(T, T),
     SoftmaxLast(T),
     LogSoftmaxLast(T),
@@ -242,6 +245,44 @@ fn sigmoid_f(x: f32) -> f32 {
     }
 }
 
+/// Đổi thứ tự trục: trả về (shape mới, dữ liệu đã hoán vị). `axes[d]` = trục gốc của trục ra `d`.
+fn permute_data(data: &[f32], shape: &[usize], axes: &[usize]) -> (Vec<usize>, Vec<f32>) {
+    let nd = shape.len();
+    debug_assert_eq!(axes.len(), nd);
+    let out_shape: Vec<usize> = axes.iter().map(|&a| shape[a]).collect();
+    let total = data.len();
+    let mut strd = vec![1usize; nd];
+    for d in (0..nd.saturating_sub(1)).rev() {
+        strd[d] = strd[d + 1] * shape[d + 1];
+    }
+    let mut out = vec![0.0f32; total];
+    let mut coords = vec![0usize; nd];
+    for k in 0..total {
+        let mut ii = 0usize;
+        for d in 0..nd {
+            ii += coords[d] * strd[axes[d]];
+        }
+        out[k] = data[ii];
+        for d in (0..nd).rev() {
+            coords[d] += 1;
+            if coords[d] < out_shape[d] {
+                break;
+            }
+            coords[d] = 0;
+        }
+    }
+    (out_shape, out)
+}
+
+/// Nghịch đảo của hoán vị trục `axes`.
+pub fn inverse_permutation(axes: &[usize]) -> Vec<usize> {
+    let mut inv = vec![0usize; axes.len()];
+    for (i, &a) in axes.iter().enumerate() {
+        inv[a] = i;
+    }
+    inv
+}
+
 #[inline]
 fn add_scaled(dst: &mut [f32], src: &[f32], scale: f32) {
     for (d, s) in dst.iter_mut().zip(src.iter()) {
@@ -280,6 +321,11 @@ impl Tape {
 
     pub fn grad(&self, t: T) -> &[f32] {
         &self.grads[t]
+    }
+
+    /// Gradient hiện tại của node (ghi được) — dùng cho gradient clipping.
+    pub fn grad_mut(&mut self, t: T) -> &mut [f32] {
+        &mut self.grads[t]
     }
 
     pub fn requires_grad(&self, t: T) -> bool {
@@ -520,6 +566,79 @@ impl Tape {
         out_shape[nd - 1] = m;
         let rg = self.nodes[a].requires_grad;
         self.push(out_shape, out, Op::Transpose(a), rg)
+    }
+
+    /// Đổi thứ tự trục bất kỳ: `axes[d]` = trục gốc của trục ra `d` (vd `[1, 0, 2]`).
+    pub fn permute(&mut self, a: T, axes: &[usize]) -> T {
+        let shape = self.nodes[a].shape.clone();
+        let nd = shape.len();
+        assert_eq!(axes.len(), nd, "permute: cần {} trục, nhận {}", nd, axes.len());
+        let mut seen = vec![false; nd];
+        for &ax in axes {
+            assert!(ax < nd, "permute: trục {} vượt quá {} chiều", ax, nd);
+            assert!(!seen[ax], "permute: trục {} bị lặp", ax);
+            seen[ax] = true;
+        }
+        let (out_shape, out) = permute_data(&self.nodes[a].data, &shape, axes);
+        let rg = self.nodes[a].requires_grad;
+        self.push(out_shape, out, Op::Permute(a, axes.to_vec()), rg)
+    }
+
+    /// Lặp mỗi head (trục 0) `repeats` lần liên tiếp: `[Hkv, ...] → [Hkv*repeats, ...]` (cho GQA).
+    pub fn repeat_heads(&mut self, a: T, repeats: usize) -> T {
+        let shape = self.nodes[a].shape.clone();
+        assert!(shape.len() >= 2, "repeat_heads cần tensor ≥ 2 chiều");
+        assert!(repeats >= 1, "repeat_heads: repeats phải ≥ 1");
+        let hkv = shape[0];
+        let rest = numel(&shape[1..]);
+        let mut out_shape = shape.clone();
+        out_shape[0] = hkv * repeats;
+        let mut out = vec![0.0f32; numel(&out_shape)];
+        {
+            let xd = &self.nodes[a].data;
+            for h in 0..hkv {
+                for r in 0..repeats {
+                    let dst = (h * repeats + r) * rest;
+                    out[dst..dst + rest].copy_from_slice(&xd[h * rest..(h + 1) * rest]);
+                }
+            }
+        }
+        let rg = self.nodes[a].requires_grad;
+        self.push(out_shape, out, Op::RepeatHeads(a, repeats), rg)
+    }
+
+    /// Xoay RoPE (kiểu Llama, "rotate half"): `x` shape `[T, H, hd]`, `cos`/`sin` shape `[T, hd/2]`.
+    ///
+    /// Với mỗi cặp `(i, i + hd/2)`: `y1 = x1·cos − x2·sin`, `y2 = x2·cos + x1·sin`.
+    pub fn rope(&mut self, x: T, cos: T, sin: T) -> T {
+        let shape = self.nodes[x].shape.clone();
+        assert_eq!(shape.len(), 3, "rope cần x shape [T, H, hd]");
+        let (t_len, n_heads, hd) = (shape[0], shape[1], shape[2]);
+        assert!(hd % 2 == 0, "rope: hd phải chẵn");
+        let half = hd / 2;
+        assert!(self.nodes[cos].data.len() >= t_len * half, "rope: cos phải có ít nhất {} phần tử [T, hd/2]", t_len * half);
+        assert!(self.nodes[sin].data.len() >= t_len * half, "rope: sin phải có ít nhất {} phần tử [T, hd/2]", t_len * half);
+        let mut out = vec![0.0f32; self.nodes[x].data.len()];
+        {
+            let xd = &self.nodes[x].data;
+            let cd = &self.nodes[cos].data;
+            let sd = &self.nodes[sin].data;
+            for t in 0..t_len {
+                for h in 0..n_heads {
+                    let base = (t * n_heads + h) * hd;
+                    for i in 0..half {
+                        let x1 = xd[base + i];
+                        let x2 = xd[base + i + half];
+                        let c = cd[t * half + i];
+                        let s = sd[t * half + i];
+                        out[base + i] = x1 * c - x2 * s;
+                        out[base + i + half] = x2 * c + x1 * s;
+                    }
+                }
+            }
+        }
+        let rg = self.nodes[x].requires_grad;
+        self.push(shape, out, Op::Rope { x, cos, sin }, rg)
     }
 
     // ---------------------------------------------------------------- đại số
@@ -896,6 +1015,49 @@ impl Tape {
                             for i in 0..m {
                                 for j in 0..n {
                                     grads[*a][base + i * n + j] += g[base + j * m + i];
+                                }
+                            }
+                        }
+                    }
+                }
+                Op::Permute(a, axes) => {
+                    if nodes[*a].requires_grad {
+                        let inv = inverse_permutation(axes);
+                        let (_, gp) = permute_data(&g, &nodes[idx].shape, &inv);
+                        add_scaled(&mut grads[*a], &gp, 1.0);
+                    }
+                }
+                Op::RepeatHeads(a, repeats) => {
+                    if nodes[*a].requires_grad {
+                        let shape = &nodes[*a].shape;
+                        let hkv = shape[0];
+                        let rest = numel(&shape[1..]);
+                        for h in 0..hkv {
+                            for r in 0..*repeats {
+                                let src = (h * *repeats + r) * rest;
+                                let dst = h * rest;
+                                add_scaled(&mut grads[*a][dst..dst + rest], &g[src..src + rest], 1.0);
+                            }
+                        }
+                    }
+                }
+                Op::Rope { x, cos, sin } => {
+                    if nodes[*x].requires_grad {
+                        let shape = &nodes[*x].shape;
+                        let (t_len, n_heads, hd) = (shape[0], shape[1], shape[2]);
+                        let half = hd / 2;
+                        let cd = &nodes[*cos].data;
+                        let sd = &nodes[*sin].data;
+                        for t in 0..t_len {
+                            for h in 0..n_heads {
+                                let base = (t * n_heads + h) * hd;
+                                for i in 0..half {
+                                    let g1 = g[base + i];
+                                    let g2 = g[base + i + half];
+                                    let c = cd[t * half + i];
+                                    let s = sd[t * half + i];
+                                    grads[*x][base + i] += g1 * c + g2 * s;
+                                    grads[*x][base + i + half] += -g1 * s + g2 * c;
                                 }
                             }
                         }
