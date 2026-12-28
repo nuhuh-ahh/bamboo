@@ -1,0 +1,23 @@
+[package]
+name = "bamboo-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Engine suy luận viết tay bằng Rust thuần cho BAMBOO-GPT: KV cache, lượng tử hoá Q8/Q4 theo khối, đọc/ghi safetensors"
+
+[lib]
+name = "bamboo_engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bamboo-engine"
+path = "src/bin/engine.rs"
+
+[dependencies]
+bamboo-tensor = { path = "../bamboo-tensor" }
+bamboo-gpt = { path = "../bamboo-gpt" }
+bamboo-tok = { path = "../bamboo-tok" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

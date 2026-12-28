@@ -702,14 +702,16 @@ Hướng đi "ruột Rust 100%" — tự viết từng mảnh của một LLM nh
 | `crates/bamboo-tok` | ✅ xong (9 test) | Tokenizer **byte-level BPE** viết tay: học merges từ văn bản, encode/decode Việt–Anh–Trung–emoji không có `<unk>`; **chuẩn hoá tiếng Việt NFD → NFC** (bảng 12 nguyên âm × 6 thanh, gộp dấu mũ/trăng/móc + dấu thanh bất kể thứ tự); token đặc biệt `<\|endoftext\|>`, `<\|pad\|>`, `<\|user\|>`, `<\|assistant\|>`; lưu/nạp dạng văn bản hex; cache theo mảnh. |
 | `crates/bamboo-tensor` | ✅ xong (15 test) | **Tensor + autograd** (reverse-mode trên tape) + **GEMM AVX2+FMA** (fallback vô hướng, tự chia luồng bằng `std::thread::scope`): `add/sub/mul/div` có broadcasting, `scale/neg/exp/log/sqrt/rsqrt/tanh/sigmoid/relu/silu/gelu`, `sum_all/mean_all/sum_axis`, `reshape/transpose/permute`, `repeat_heads` (GQA), `rope` (RoPE kiểu Llama), `matmul` (batch + broadcast), `embedding`, `softmax_last/log_softmax_last/cross_entropy`, `rmsnorm/layernorm`; **AdamW**; `Tape::mark/rewind` cắt đồ thị mỗi bước; `grad_check` so gradient giải tích với sai phân hữu hạn (8 nhóm test, gồm cả attention Q·Kᵀ→softmax→·V, permute, repeat_heads, rope). |
 | `crates/bamboo-gpt` | ✅ xong (5 test) | **Decoder kiểu Llama** viết tay trên `bamboo-tensor` + `bamboo-tok`: `embedding → N × [RMSNorm → GQA attention (RoPE, mặt nạ nhân quả) → +residual → RMSNorm → SwiGLU → +residual] → RMSNorm → lm_head` (tuỳ chọn buộc chung trọng số `tie_embeddings`); khởi tạo N(0, 0.02), **train** AdamW + cosine LR + warmup + gradient clipping (global norm) + `rewind` mỗi bước, sinh chữ greedy/temperature/top-k, lưu–nạp nhị phân `BAMBOO-GPT 1`; CLI `train` / `generate`. Test gồm **grad-check toàn bộ tham số model nhỏ**, kiểm tra mặt nạ nhân quả (không nhìn tương lai), học thuộc chuỗi + sinh tiếp đúng, lưu/nạp khớp logits. |
-| `crates/bamboo-engine` | ⏳ kế tiếp | KV cache + quantize Q4/Q8; nạp trọng số safetensors (Qwen/Llama) vào format riêng; nối vào BAMBOO (`--model local`). |
-| `crates/bamboo-vlm` | ⏳ | ViT/SigLIP + projector; ảnh lấy RGB thô từ canvas của web (khỏi cần JPEG/PNG decoder trong Rust). |
+| `crates/bamboo-engine` | ✅ xong (9 test) | **Engine suy luận** thuần Rust (không tape/autograd) cho model `BAMBOO-GPT`: **KV cache** (mỗi token mới chỉ tính Q/K/V 1 vị trí — nhanh hơn ~58× so với chạy lại cả chuỗi), **lượng tử hoá Q8/Q4** theo khối 32 khi nạp (mỗi ma trận ~1,125 / ~0,625 byte/tham số — giảm ~3,6× / ~6,4× so với f32; bảng embedding giữ f32), **đọc/ghi safetensors** (chuẩn Hugging Face, F32/F16/BF16, JSON parser tự viết), CLI `info` / `generate` / `bench` / `export-safetensors`. Test: KV cache khớp forward đầy đủ (<1e-4) & sinh greedy khớp bản không cache, Q8/Q4 gần f32, nạp từ tệp, giới hạn `max_seq`, safetensors roundtrip. |
+| `crates/bamboo-vlm` | ⏳ kế tiếp | ViT/SigLIP + projector; ảnh lấy RGB thô từ canvas của web (khỏi cần JPEG/PNG decoder trong Rust). |
+| Nối vào BAMBOO | ⏳ | `--model local`: cho lõi BAMBOO gọi `bamboo-engine` (chat không cần cloud); nạp trọng số Qwen/Llama từ safetensors vào format riêng (cần tokenizer tương ứng). |
 
 ```bash
 # chạy test từng crate (0 dependency, chỉ cần cargo)
 cd crates/bamboo-tok    && cargo test --release
 cd crates/bamboo-tensor && cargo test --release
 cd crates/bamboo-gpt    && cargo test --release
+cd crates/bamboo-engine && cargo test --release
 
 # benchmark GEMM (đo trên Ryzen 3 3250U, 2 nhân/4 luồng, AVX2+FMA)
 cd crates/bamboo-tensor && cargo run --release --bin bamboo-bench
@@ -729,7 +731,16 @@ cargo run --release --bin bamboo-gpt -- train /tmp/tok512.tok /tmp/gpt_vi.bin ..
     --steps 800 --batch 8 --seq 32 --dim 48 --layers 2 --heads 4 --kv-heads 2 --hidden 128 --lr 0.004 --sample "Hôm nay trời"
 #   đo thực: 75.504 tham số · loss 6.24 → 0.26 · 204.800 token trong 45 s (~4.500 tok/s, ~2 nhân CPU)
 #   → "Hôm nay trời mây, những câu đã về, nức dậy tôn ngủ ngập nước lộp đỏi như học. Trên mái ngon sẽ giúp tôi thay đổi mỗi sáng, những cây xanh"
-cargo run --release --bin bamboo-gpt -- generate /tmp/gpt_vi.bin /tmp/tok512.tok "Học sinh" --max 28 --temp 0.7 --top-k 30
+
+# engine suy luận: KV cache + lượng tử hoá Q8/Q4 + safetensors
+cd ../bamboo-engine
+cargo run --release --bin bamboo-engine -- info /tmp/gpt_vi.bin
+cargo run --release --bin bamboo-engine -- bench /tmp/gpt_vi.bin /tmp/tok512.tok "Hôm nay trời" --new 100 --quant f32
+#   đo thực: f32 100 token / 9.8 ms → ~10.200 tok/s (bản không cache ~175 tok/s → nhanh ~58×)
+#   RAM trọng số: f32 294,9 KB · q8 166,7 KB · q4 135,7 KB (ma trận transformer giảm ~3,6× / ~6,4×; bảng embedding giữ f32)
+cargo run --release --bin bamboo-engine -- generate /tmp/gpt_vi.bin /tmp/tok512.tok "Hôm nay trời" --max 30 --temp 0.7 --top-k 30 --quant q8
+cargo run --release --bin bamboo-engine -- export-safetensors /tmp/gpt_vi.bin /tmp/gpt_vi.safetensors
+#   → 20 tensor, đọc lại kiểm chứng: ĐẠT
 ```
 
-Ghi chú: `bamboo-tensor` dùng tape tuyến tính nên mỗi bước học nên gọi `let base = tape.mark(); … tape.rewind(base);` để cắt đồ thị; các phép toán nhận `&mut Tape` nên viết tuần tự (`let h = t.matmul(x, w); let h = t.add(h, b);`). `bamboo-gpt` hiện chưa có KV cache (mỗi token sinh mới chạy lại forward trên tối đa `max_seq` token) — sẽ bổ sung ở `bamboo-engine`.
+Ghi chú: `bamboo-tensor` dùng tape tuyến tính nên mỗi bước học nên gọi `let base = tape.mark(); … tape.rewind(base);` để cắt đồ thị; các phép toán nhận `&mut Tape` nên viết tuần tự (`let h = t.matmul(x, w); let h = t.add(h, b);`). Sinh chữ nhanh nên dùng `bamboo-engine` (KV cache); `bamboo-gpt::GptModel::generate_ids` chỉ là bản tham chiếu không cache.
