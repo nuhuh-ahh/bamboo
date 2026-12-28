@@ -2333,6 +2333,11 @@ svg { display: block; flex: none; }
       title: 'Xin chào, tôi là BAMBOO-2',
       desc: 'Model <strong>test thông minh hơn</strong> và trả lời tự nhiên hơn — BAMBOO-2 là bản fork của BAMBOO-1 nhưng thông minh hơn; cả BAMBOO-1 và BAMBOO-2 đều được huấn luyện từ AI. <strong>Chúng tôi khuyên dùng model này.</strong> Model trả lời trực tiếp, bộ nhớ ngữ cảnh 1.000.000 token, tự tìm kiếm web và dùng kỹ năng/MCP khi cần; kho tri thức nội bộ hơn 4.000 mục làm dự phòng khi model tạm không gọi được (bật "Ưu tiên kho tri thức nội bộ" trong bảng chọn model để trả lời tức thì từ kho). <strong>Gửi kèm ảnh</strong> để tôi xem và đọc chi tiết chữ, số, bố cục, biểu đồ trong ảnh.',
       note: 'BAMBOO-2 là bản test, khuyến nghị dùng · cả hai model đều được huấn luyện từ AI · phần lõi 100% Rust thuần, không mạng nơ-ron.'
+    },
+    'local': {
+      title: 'Xin chào, tôi là BAMBOO-Local',
+      desc: 'Model nhỏ <strong>chạy ngay trên máy bạn</strong> qua engine Rust thuần (bamboo-engine) — không cần mạng, không gọi dịch vụ ngoài. Câu trả lời được sinh trực tiếp từ trọng số đã nạp (KV cache, lượng tử hoá Q8/Q4); chất lượng phụ thuộc model bạn đã train hoặc nạp vào. Model này chưa xem được ảnh — gửi kèm ảnh thì hãy chọn BAMBOO-1 hoặc BAMBOO-2.',
+      note: 'BAMBOO-Local chạy 100% cục bộ · bật bằng biến môi trường BAMBOO_LOCAL_MODEL=<model.bin> khi khởi động BAMBOO.'
     }
   };
   var models = [];

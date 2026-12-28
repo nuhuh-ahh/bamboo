@@ -607,8 +607,8 @@ fn field<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
 /// Danh sách model cho ô chọn model trên giao diện. `active` là model engine đang dùng.
 fn handle_models(state: &AppState) -> String {
     let engine = lock_engine(state);
-    let models = format!(
-        "[{},{}]",
+    let mut models = format!(
+        "[{},{}",
         json_obj(&[
             ("id", json_str("bamboo-1")),
             ("name", json_str("BAMBOO-1")),
@@ -626,6 +626,19 @@ fn handle_models(state: &AppState) -> String {
             ("reasoning_supported", "true".to_string()),
         ])
     );
+    // BAMBOO-Local: chỉ xuất hiện khi máy chủ được cấu hình model cục bộ (BAMBOO_LOCAL_MODEL).
+    if crate::local::enabled() {
+        models.push(',');
+        models.push_str(&json_obj(&[
+            ("id", json_str(crate::local::LOCAL_MODEL_ID)),
+            ("name", json_str(crate::local::LOCAL_MODEL_NAME)),
+            ("tag", json_str("Chạy trên máy")),
+            ("desc", json_str("Model nhỏ tự train chạy ngay trong BAMBOO trên máy bạn — không cần mạng, không gọi dịch vụ ngoài. Chất lượng phụ thuộc model đã nạp.")),
+            ("recommended", "false".to_string()),
+            ("reasoning_supported", "false".to_string()),
+        ]));
+    }
+    models.push(']');
     json_obj(&[
         ("ok", "true".to_string()),
         ("default", json_str("bamboo-1")),
@@ -720,14 +733,28 @@ fn handle_ask(req: &Request, state: &AppState, body: &[u8]) -> Result<String, Ht
     if question.chars().count() > MAX_QUESTION_CHARS {
         return Err(HttpError::new(400, format!("Câu hỏi dài quá {} ký tự", MAX_QUESTION_CHARS)));
     }
-    // Ô chọn model trên giao diện gửi kèm "model": "bamboo-1" | "bamboo-2".
-    let model = match v.get("model").and_then(|m| m.as_str()).map(|m| m.trim()).filter(|m| !m.is_empty()) {
+    // Ô chọn model trên giao diện gửi kèm "model": "bamboo-1" | "bamboo-2" | "local" (BAMBOO-Local).
+    enum ReqModel {
+        Cloud(crate::llm::Profile),
+        Local,
+    }
+    let requested = match v.get("model").and_then(|m| m.as_str()).map(|m| m.trim()).filter(|m| !m.is_empty()) {
         None => None,
-        Some(raw) => Some(
+        Some(raw) if raw == crate::local::LOCAL_MODEL_ID => {
+            if !crate::local::enabled() {
+                return Err(HttpError::new(400, "BAMBOO-Local chưa được bật trên máy chủ này (đặt BAMBOO_LOCAL_MODEL=<model.bin>)."));
+            }
+            Some(ReqModel::Local)
+        }
+        Some(raw) => Some(ReqModel::Cloud(
             crate::llm::Profile::from_id(raw)
-                .ok_or_else(|| HttpError::new(400, "Model không hợp lệ. Chọn 'bamboo-1' hoặc 'bamboo-2'."))?,
-        ),
+                .ok_or_else(|| HttpError::new(400, "Model không hợp lệ. Chọn 'bamboo-1', 'bamboo-2' hoặc 'local'."))?,
+        )),
     };
+    let is_local = matches!(requested, Some(ReqModel::Local));
+    if is_local && !images.is_empty() {
+        return Err(HttpError::new(400, "BAMBOO-Local chưa xem được ảnh — hãy chọn BAMBOO-1 hoặc BAMBOO-2 khi gửi kèm ảnh."));
+    }
     // "kb": true = ưu tiên kho tri thức nội bộ; false = model trả lời trực tiếp (kho dự phòng).
     let kb = match v.get("kb") {
         None | Some(crate::json::Json::Null) => None,
@@ -744,6 +771,8 @@ fn handle_ask(req: &Request, state: &AppState, body: &[u8]) -> Result<String, Ht
         None | Some(crate::json::Json::Null) => false,
         Some(x) => x.as_bool().ok_or_else(|| HttpError::new(400, "Trường 'turbo' phải là true hoặc false."))?,
     };
+    // BAMBOO-Local chạy cục bộ nên "tia sét" không áp dụng (không trừ credit).
+    let turbo = turbo && !is_local;
     let chat_id = v.get("chat_id").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
 
     // Chữ thường không tốn credit; chỉ ảnh (2× token phản hồi) hoặc tia sét (1× token phản hồi) mới trừ.
@@ -762,13 +791,13 @@ fn handle_ask(req: &Request, state: &AppState, body: &[u8]) -> Result<String, Ht
 
     let mut engine = lock_engine(state);
     engine.set_context_from(&prior_turns);
-    if let Some(p) = model {
+    if let Some(ReqModel::Cloud(p)) = requested {
         engine.model = p;
     }
     if let Some(r) = reasoning {
         engine.reasoning = r;
     }
-    let model_id = engine.model.id();
+    let model_id: String = if is_local { crate::local::LOCAL_MODEL_ID.to_string() } else { engine.model.id().to_string() };
     // Các chế độ chỉ áp dụng cho riêng câu hỏi này rồi trả lại mặc định của máy chủ.
     let prev_kb = engine.kb_first;
     let prev_turbo = engine.turbo;
@@ -777,14 +806,26 @@ fn handle_ask(req: &Request, state: &AppState, body: &[u8]) -> Result<String, Ht
     }
     engine.turbo = turbo;
     let start = Instant::now();
-    // Có ảnh → engine tự định tuyến sang model xem ảnh (bất kể model đang chọn).
-    let answer = engine.ask_with_images(&question, &images);
+    // BAMBOO-Local: sinh câu trả lời bằng model cục bộ (bamboo-engine, KV cache) — không gọi dịch vụ ngoài.
+    // Còn lại: engine tự định tuyến (kho tri thức / luật / model đám mây / model xem ảnh khi có ảnh).
+    let answer = if is_local {
+        match crate::local::generate(&question) {
+            Ok(text) => crate::engine::Answer { text, kind: Kind::Llm, doc_id: None, score: 0.0, coverage: 0.0, detail: String::new() },
+            Err(e) => {
+                engine.kb_first = prev_kb;
+                engine.turbo = prev_turbo;
+                return Err(HttpError::new(502, e));
+            }
+        }
+    } else {
+        engine.ask_with_images(&question, &images)
+    };
     engine.kb_first = prev_kb;
     engine.turbo = prev_turbo;
     let ms = start.elapsed().as_secs_f64() * 1000.0;
     let context_turns = engine.context.len();
     let context_tokens = engine.context.tokens_used();
-    let lang_code = engine.last_lang.code().to_string();
+    let lang_code = if is_local { crate::lang::detect(&question).code().to_string() } else { engine.last_lang.code().to_string() };
 
     // (mã kind, nhãn hiển thị, chi tiết) gửi ra giao diện. Câu trả lời thay thế được hiển thị
     // như một câu trả lời bình thường của BAMBOO: không lộ nhãn, không lộ tên model, không lộ chi tiết.
@@ -820,11 +861,11 @@ fn handle_ask(req: &Request, state: &AppState, body: &[u8]) -> Result<String, Ht
     let ts = accounts::now_secs();
     let chat = acc.append_chat(&user.key, &chat_id, &question, &[
         accounts::ChatMsg {
-            role: "user".into(), text: question.clone(), kind: "".into(), model: model_id.into(),
+            role: "user".into(), text: question.clone(), kind: "".into(), model: model_id.clone(),
             reasoning: "".into(), images: images.len(), credits: 0, turbo, ts,
         },
         accounts::ChatMsg {
-            role: "bot".into(), text: answer.text.clone(), kind: kind_code.into(), model: model_id.into(),
+            role: "bot".into(), text: answer.text.clone(), kind: kind_code.into(), model: model_id.clone(),
             reasoning: reasoning.map(|r| r.id()).unwrap_or("").into(), images: images.len(), credits, turbo, ts,
         },
     ]).ok_or_else(|| HttpError::new(500, "Không lưu được lịch sử trò chuyện"))?;

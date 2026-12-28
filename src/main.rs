@@ -16,6 +16,7 @@ mod kb;
 mod lang;
 mod lexicon;
 mod llm;
+mod local;
 mod math;
 mod mcp;
 mod ngram;
@@ -92,6 +93,7 @@ fn main() {
             println!("Model mặc định: {}", default_model_name());
             println!("  BAMBOO-1 (miễn phí)         : {}", llm::status(llm::Profile::Bamboo1));
             println!("  BAMBOO-2 (test, khuyến nghị): {}", llm::status(llm::Profile::Bamboo2));
+            println!("  BAMBOO-Local (chạy trên máy): {}", local::status_line());
             println!("  Xem ảnh (tự động có ảnh)    : {}", llm::status_vision());
             println!("  Dự phòng (khi bị giới hạn)  : {}", llm::status_backup());
             println!("  Mã thiết bị ẩn danh         : {}", llm::status_device_id());

@@ -9,6 +9,9 @@ name = "bamboo"
 path = "src/main.rs"
 
 [dependencies]
+# Model cục bộ BAMBOO-Local: engine suy luận + tokenizer viết tay trong repo (vẫn 0 crate bên ngoài).
+bamboo-engine = { path = "crates/bamboo-engine" }
+bamboo-tok = { path = "crates/bamboo-tok" }
 
 [profile.release]
 opt-level = 3

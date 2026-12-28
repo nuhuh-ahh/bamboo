@@ -431,7 +431,7 @@ bamboo --learn "Hang Sơn Đoòng" --pages 2  # tự tìm nguồn bằng DuckDuc
 | Nạp mô hình | ~0,5–1,4 giây (tuỳ lần chạy/máy) |
 | Độ trễ truy vấn | trung bình ~1,3–2,0 ms · p50 ~0,9–1,2 ms · p95 ~4,5–6,9 ms (bench 2.000 câu) |
 | Đánh giá (`data/eval_vi.tsv`) | **74/80 = 92,5%** câu tri thức đúng top-1 · **100%** (20/20) câu ngoài phạm vi được từ chối · **100%** (36/36) câu kỹ năng trả lời được |
-| Kiểm thử | **126/126** test đơn vị + tích hợp đạt (bản debug và release; gồm: lọc ứng viên lạc đề, chế độ model trả lời trực tiếp, SHA-256/HMAC/PBKDF2, đăng ký/đăng nhập, 10.000 credits/ngày, tặng credit & impersonate quản trị, lịch sử chat theo tài khoản, nạp ngữ cảnh, `reasoning_effort` Low→Max) |
+| Kiểm thử | **127/127** test đơn vị + tích hợp đạt (bản debug và release; gồm: lọc ứng viên lạc đề, chế độ model trả lời trực tiếp, SHA-256/HMAC/PBKDF2, đăng ký/đăng nhập, 10.000 credits/ngày, tặng credit & impersonate quản trị, lịch sử chat theo tài khoản, nạp ngữ cảnh, `reasoning_effort` Low→Max, BAMBOO-Local) |
 | Kiểm chứng mã sinh ra | `scripts/verify_snippets.py`: 77/77 yêu cầu, không có lỗi; Rust/Python/JavaScript biên dịch và chạy thật |
 
 ## Giao diện web chat
@@ -704,7 +704,7 @@ Hướng đi "ruột Rust 100%" — tự viết từng mảnh của một LLM nh
 | `crates/bamboo-gpt` | ✅ xong (5 test) | **Decoder kiểu Llama** viết tay trên `bamboo-tensor` + `bamboo-tok`: `embedding → N × [RMSNorm → GQA attention (RoPE, mặt nạ nhân quả) → +residual → RMSNorm → SwiGLU → +residual] → RMSNorm → lm_head` (tuỳ chọn buộc chung trọng số `tie_embeddings`); khởi tạo N(0, 0.02), **train** AdamW + cosine LR + warmup + gradient clipping (global norm) + `rewind` mỗi bước, sinh chữ greedy/temperature/top-k, lưu–nạp nhị phân `BAMBOO-GPT 1`; CLI `train` / `generate`. Test gồm **grad-check toàn bộ tham số model nhỏ**, kiểm tra mặt nạ nhân quả (không nhìn tương lai), học thuộc chuỗi + sinh tiếp đúng, lưu/nạp khớp logits. |
 | `crates/bamboo-engine` | ✅ xong (9 test) | **Engine suy luận** thuần Rust (không tape/autograd) cho model `BAMBOO-GPT`: **KV cache** (mỗi token mới chỉ tính Q/K/V 1 vị trí — nhanh hơn ~58× so với chạy lại cả chuỗi), **lượng tử hoá Q8/Q4** theo khối 32 khi nạp (mỗi ma trận ~1,125 / ~0,625 byte/tham số — giảm ~3,6× / ~6,4× so với f32; bảng embedding giữ f32), **đọc/ghi safetensors** (chuẩn Hugging Face, F32/F16/BF16, JSON parser tự viết), CLI `info` / `generate` / `bench` / `export-safetensors`. Test: KV cache khớp forward đầy đủ (<1e-4) & sinh greedy khớp bản không cache, Q8/Q4 gần f32, nạp từ tệp, giới hạn `max_seq`, safetensors roundtrip. |
 | `crates/bamboo-vlm` | ⏳ kế tiếp | ViT/SigLIP + projector; ảnh lấy RGB thô từ canvas của web (khỏi cần JPEG/PNG decoder trong Rust). |
-| Nối vào BAMBOO | ⏳ | `--model local`: cho lõi BAMBOO gọi `bamboo-engine` (chat không cần cloud); nạp trọng số Qwen/Llama từ safetensors vào format riêng (cần tokenizer tương ứng). |
+| Nối vào BAMBOO | ✅ xong (web) | **BAMBOO-Local** (`src/local.rs`): đặt `BAMBOO_LOCAL_MODEL=<model.bin>` (tuỳ chọn `BAMBOO_LOCAL_TOK`, `BAMBOO_LOCAL_QUANT=f32|q8|q4`, `BAMBOO_LOCAL_MAX_NEW`, `BAMBOO_LOCAL_TEMP`, `BAMBOO_LOCAL_TOP_K`) → `/api/models` có thêm model `local` ("BAMBOO-Local", không hỗ trợ suy luận), chọn trong khung chat là trả lời bằng `bamboo-engine` ngay trên máy (KV cache, không gọi cloud, 0 credit, không áp dụng tia sét, chưa xem được ảnh → báo rõ khi gửi ảnh); `--ai` hiện trạng thái; `start-web.bat` tự bật nếu có `%LOCALAPPDATA%\BAMBOO\models\bamboo-local.bin`. Còn lại: nạp trọng số Qwen/Llama từ safetensors (map tên tensor + tokenizer tương ứng). |
 
 ```bash
 # chạy test từng crate (0 dependency, chỉ cần cargo)
@@ -741,6 +741,12 @@ cargo run --release --bin bamboo-engine -- bench /tmp/gpt_vi.bin /tmp/tok512.tok
 cargo run --release --bin bamboo-engine -- generate /tmp/gpt_vi.bin /tmp/tok512.tok "Hôm nay trời" --max 30 --temp 0.7 --top-k 30 --quant q8
 cargo run --release --bin bamboo-engine -- export-safetensors /tmp/gpt_vi.bin /tmp/gpt_vi.safetensors
 #   → 20 tensor, đọc lại kiểm chứng: ĐẠT
+
+# bật BAMBOO-Local trong web: model nhỏ tự train trả lời ngay trong BAMBOO, không gọi cloud
+cp /tmp/gpt_vi.bin "%LOCALAPPDATA%/BAMBOO/models/bamboo-local.bin"
+cp /tmp/tok512.tok "%LOCALAPPDATA%/BAMBOO/models/bamboo-local.tok"
+BAMBOO_LOCAL_MODEL="%LOCALAPPDATA%/BAMBOO/models/bamboo-local.bin" ./target/release/bamboo.exe --web
+#   → /api/models có thêm model "local" (BAMBOO-Local); chọn trong khung chat để trả lời cục bộ (0 credit)
 ```
 
 Ghi chú: `bamboo-tensor` dùng tape tuyến tính nên mỗi bước học nên gọi `let base = tape.mark(); … tape.rewind(base);` để cắt đồ thị; các phép toán nhận `&mut Tape` nên viết tuần tự (`let h = t.matmul(x, w); let h = t.add(h, b);`). Sinh chữ nhanh nên dùng `bamboo-engine` (KV cache); `bamboo-gpt::GptModel::generate_ids` chỉ là bản tham chiếu không cache.

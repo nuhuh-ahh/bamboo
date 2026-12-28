@@ -5,3 +5,32 @@ version = 4
 [[package]]
 name = "bamboo"
 version = "0.6.0"
+dependencies = [
+ "bamboo-engine",
+ "bamboo-tok",
+]
+
+[[package]]
+name = "bamboo-engine"
+version = "0.1.0"
+dependencies = [
+ "bamboo-gpt",
+ "bamboo-tensor",
+ "bamboo-tok",
+]
+
+[[package]]
+name = "bamboo-gpt"
+version = "0.1.0"
+dependencies = [
+ "bamboo-tensor",
+ "bamboo-tok",
+]
+
+[[package]]
+name = "bamboo-tensor"
+version = "0.1.0"
+
+[[package]]
+name = "bamboo-tok"
+version = "0.1.0"
