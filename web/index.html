@@ -1328,7 +1328,31 @@ svg { display: block; flex: none; }
 }
 @keyframes reasoning-sheen {
   0% { transform: translateX(-96px); }
-  58%, 100% { transform: translateX(calc(var(--reasoning-x, 16px) + 26px)); }
+  58%, 100% { transform: translateX(calc(var(--reasoning-x, 23px) + 26px)); }
+}
+@keyframes reasoning-nebula {
+  from { background-position: 0% 0; }
+  to { background-position: -220% 0; }
+}
+@keyframes reasoning-starfield {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+@keyframes reasoning-flash {
+  0% { opacity: 1; background-position: 0% 0; }
+  99% { opacity: 1; background-position: 108% 0; }
+  100% { opacity: 0; background-position: 108% 0; }
+}
+@keyframes reasoning-ring {
+  to { transform: rotate(360deg); }
+}
+@keyframes reasoning-title-flow {
+  from { background-position: 0% 0; }
+  to { background-position: -220% 0; }
+}
+@keyframes reasoning-halo-pulse {
+  from { transform: scale(.84); opacity: .72; }
+  to { transform: scale(1.14); opacity: 1; }
 }
 
 .reasoning-pick { position: relative; min-width: 0; }
@@ -1381,8 +1405,9 @@ svg { display: block; flex: none; }
 
 .reasoning-menu {
   --reasoning-pct: .333;
-  --reasoning-x: 16px;
-  --reasoning-tx: 1px;
+  --reasoning-x: 23px;
+  --reasoning-tx: 0px;
+  --reasoning-fill: 46px;
   --reasoning-morph: 0;
   --reasoning-scale: 1;
   --reasoning-accent: #3b82f6;
@@ -1480,7 +1505,7 @@ svg { display: block; flex: none; }
 .reasoning-track {
   position: relative;
   width: 100%;
-  height: 44px;
+  height: 46px;
   border-radius: 999px;
   cursor: grab;
   touch-action: none;
@@ -1498,12 +1523,18 @@ svg { display: block; flex: none; }
   background: var(--reasoning-empty);
   border: 1px solid var(--hairline);
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, .18), inset 0 -1px 0 var(--spec-soft);
-  transition: border-color .3s ease, box-shadow .3s ease;
+  transition: border-color .25s ease, box-shadow .25s ease;
 }
 @supports (color: color-mix(in srgb, red, blue)) {
+  /* Viền + quầng tím đậm dần theo "năng lượng" (energy) như repo codex-effort-slider-ultra */
+  .reasoning-track-base {
+    border-color: color-mix(in srgb, #9333ea calc(var(--reasoning-energy, 0) * 58%), var(--hairline));
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, .18), inset 0 -1px 0 var(--spec-soft),
+      0 0 calc(var(--reasoning-energy, 0) * 22px) color-mix(in srgb, #9333ea calc(var(--reasoning-energy, 0) * 55%), transparent);
+  }
   .reasoning-track:hover .reasoning-track-base,
   .reasoning-track.dragging .reasoning-track-base {
-    border-color: color-mix(in srgb, var(--reasoning-accent) 42%, var(--hairline));
+    border-color: color-mix(in srgb, var(--reasoning-accent) 48%, var(--hairline));
   }
 }
 .reasoning-track.dragging .reasoning-track-base {
@@ -1514,18 +1545,27 @@ svg { display: block; flex: none; }
   left: 0;
   top: 0;
   bottom: 0;
-  width: var(--reasoning-x, 16px);
+  width: var(--reasoning-fill, 46px);
   border-radius: 999px;
   pointer-events: none;
 }
+/* Nền thanh: đầu trái luôn xanh #4d93f8, đầu phải chuyển màu theo vị trí (xanh → tím #9333ea → tím đậm #4c1d95) */
 .reasoning-fill-blue {
-  background: linear-gradient(90deg, #1d4ed8 0%, #3b82f6 55%, #60a5fa 100%);
+  background: linear-gradient(90deg, #4d93f8 0%, var(--reasoning-end, #4d93f8) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -2px 4px rgba(0, 0, 0, .14);
 }
+/* Lớp năng lượng: tinh vân tím trôi liên tục, chỉ phủ phần đã kéo, đậm dần theo energy (0 trước nấc 2/3) */
 .reasoning-fill-purple {
-  background: linear-gradient(90deg, #2563eb 0%, #6366f1 32%, #a855f7 66%, #ec4899 100%);
-  opacity: var(--reasoning-morph, 0);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -2px 4px rgba(0, 0, 0, .14);
+  background:
+    radial-gradient(60% 130% at 16% 40%, rgba(192, 132, 252, .9), rgba(192, 132, 252, 0) 70%),
+    radial-gradient(55% 140% at 58% 68%, rgba(147, 51, 234, .92), rgba(147, 51, 234, 0) 72%),
+    radial-gradient(45% 120% at 92% 28%, rgba(236, 72, 153, .8), rgba(236, 72, 153, 0) 70%),
+    linear-gradient(90deg, rgba(76, 29, 149, .5), rgba(147, 51, 234, .82) 55%, rgba(168, 85, 247, .95));
+  background-size: 220% 100%;
+  opacity: var(--reasoning-energy, 0);
+  animation: reasoning-nebula 2.8s linear infinite;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 4px rgba(0, 0, 0, .14);
+  transition: opacity .18s linear;
 }
 .reasoning-sheen {
   position: absolute;
@@ -1534,68 +1574,99 @@ svg { display: block; flex: none; }
   left: 0;
   width: 72px;
   pointer-events: none;
-  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, .32) 50%, transparent 100%);
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, .36) 50%, transparent 100%);
   transform: translateX(-96px);
+  opacity: var(--reasoning-energy, 0);
   animation: reasoning-sheen 3.6s cubic-bezier(.4, 0, .2, 1) infinite;
 }
 .reasoning-head-glow {
   position: absolute;
   top: 50%;
-  left: var(--reasoning-x, 16px);
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
+  left: var(--reasoning-x, 23px);
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
   border-radius: 50%;
   pointer-events: none;
   background: radial-gradient(circle, rgba(255, 255, 255, .82) 0%, rgba(255, 255, 255, .22) 38%, transparent 70%);
-  opacity: calc(.34 + var(--reasoning-morph, 0) * .46);
+  opacity: calc(.3 + var(--reasoning-energy, 0) * .5);
 }
-.reasoning-sparkles {
+/* Bụi sao: 2 dải nối tiếp chạy vòng liên tục (marquee); số sao & tốc độ đổi theo vị trí kéo */
+.reasoning-stars {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
-  opacity: var(--reasoning-morph, 0);
 }
-.reasoning-sparkles i {
+.reasoning-stars-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  animation: reasoning-starfield var(--reasoning-stars-dur, 3s) linear infinite;
+  will-change: transform;
+}
+.reasoning-stars-strip:nth-child(2) { left: 100%; }
+.reasoning-stars i {
   position: absolute;
   width: 3px;
   height: 3px;
+  margin: -1.5px 0 0 -1.5px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, .9);
-  animation: reason-twinkle 2.2s ease-in-out infinite;
+  box-shadow: 0 0 5px rgba(255, 255, 255, .95), 0 0 2px rgba(233, 213, 255, .95);
+  opacity: 0;
+  transform: scale(.4);
+  transition: opacity .28s ease, transform .28s ease;
 }
-.reasoning-sparkles i:nth-child(1) { left: 20%; top: 30%; animation-delay: 0s; }
-.reasoning-sparkles i:nth-child(2) { left: 42%; top: 68%; animation-delay: .45s; }
-.reasoning-sparkles i:nth-child(3) { left: 64%; top: 28%; animation-delay: .9s; }
-.reasoning-sparkles i:nth-child(4) { left: 84%; top: 64%; animation-delay: 1.35s; }
+.reasoning-stars i.on {
+  opacity: var(--b, .85);
+  transform: scale(var(--b, .85));
+}
+/* Vệt sáng quét một lần khi chạm Ultra (giống ces-flash của repo) */
+.reasoning-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(100deg,
+    rgba(233, 213, 255, 0) 30%, rgba(233, 213, 255, 0) 38%,
+    rgba(233, 213, 255, .95) 47%, #f2e6fe 50%, rgba(233, 213, 255, .95) 53%,
+    rgba(233, 213, 255, 0) 62%, rgba(233, 213, 255, 0) 100%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  background-position: 0% 0;
+}
+.reasoning-menu.ultra-burst .reasoning-flash { animation: reasoning-flash .6s cubic-bezier(.22, 1, .36, 1) both; }
 
 .reasoning-dots { position: absolute; inset: 0; pointer-events: none; }
 .reasoning-dots i {
   position: absolute;
   top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .58);
+  background: rgba(255, 255, 255, .5);
   box-shadow: 0 0 0 1px rgba(10, 30, 22, .07);
-  opacity: .5;
+  opacity: .45;
   transform: scale(.8);
   transition: opacity .25s ease, transform .32s var(--ease-spring);
 }
-.reasoning-dots i.on { opacity: 1; }
+.reasoning-dots i.on { opacity: .95; }
 .reasoning-dots i.current { transform: scale(1.3); box-shadow: 0 0 8px rgba(255, 255, 255, .9); }
 
 .reasoning-halo {
   position: absolute;
   top: 50%;
-  left: 0;
-  width: 58px;
-  height: 58px;
-  margin: -29px 0 0 -14px;
+  left: var(--reasoning-x, 23px);
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
   pointer-events: none;
-  transform: translate3d(var(--reasoning-tx, 1px), 0, 0);
   will-change: transform;
 }
 .reasoning-halo i {
@@ -1611,78 +1682,67 @@ svg { display: block; flex: none; }
 .reasoning-track:hover .reasoning-halo i,
 .reasoning-track.dragging .reasoning-halo i { opacity: 1; transform: scale(1); }
 
+/* Nút kéo tròn to bằng đúng chiều cao thanh (46px) — lấp kín thanh, nằm gọn trong hai đầu bo tròn */
 .reasoning-thumb {
   position: absolute;
-  top: 7px;
+  top: 0;
   left: 0;
-  width: 30px;
-  height: 30px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #f3f8f5 40%, #d6e2db 100%);
-  border: 1px solid rgba(255, 255, 255, .85);
-  box-shadow: 0 5px 12px rgba(6, 22, 15, .30), 0 1px 2px rgba(6, 22, 15, .28), inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -2px 4px rgba(18, 48, 36, .16);
-  transform: translate3d(var(--reasoning-tx, 1px), 0, 0) scale(var(--reasoning-scale, 1));
+  background:
+    radial-gradient(circle at 34% 26%, #ffffff 0%, #f7fbf9 34%, #e2ece6 68%, #c7d7ce 100%);
+  border: 1px solid rgba(255, 255, 255, .92);
+  box-shadow: 0 6px 14px rgba(6, 22, 15, .32), 0 2px 4px rgba(6, 22, 15, .26), inset 0 2px 2px rgba(255, 255, 255, .95), inset 0 -3px 6px rgba(18, 48, 36, .2);
+  transform: translate3d(var(--reasoning-tx, 0px), 0, 0) scale(var(--reasoning-scale, 1));
   will-change: transform;
   transition: box-shadow .25s ease;
 }
 .reasoning-thumb::after {
   content: "";
   position: absolute;
-  top: 5px;
-  left: 7px;
-  width: 9px;
-  height: 5px;
+  top: 8px;
+  left: 11px;
+  width: 14px;
+  height: 8px;
   border-radius: 50%;
   background: rgba(255, 255, 255, .92);
   transform: rotate(-24deg);
+  filter: blur(.2px);
 }
-.reasoning-track.dragging .reasoning-thumb {
-  box-shadow: 0 10px 20px rgba(6, 22, 15, .36), 0 2px 4px rgba(6, 22, 15, .3), inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -2px 4px rgba(18, 48, 36, .16);
-}
-
-.reasoning-labels {
-  position: relative;
-  display: flex;
-  margin-top: 10px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--rail);
-}
-.reasoning-pill {
+/* Vòng năng lượng xoay quanh nút kéo khi ở mức Ultra (nằm trong viền nút, không tràn ra ngoài thanh) */
+.reasoning-thumb::before {
+  content: "";
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: 0;
-  border-radius: 999px;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
   pointer-events: none;
-  background: var(--primary-soft);
-  background: linear-gradient(160deg,
-    color-mix(in srgb, var(--reasoning-accent) 24%, var(--glass-strong)),
-    color-mix(in srgb, var(--reasoning-accent) 9%, transparent));
-  border: 1px solid color-mix(in srgb, var(--reasoning-accent) 40%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 5px 12px -7px color-mix(in srgb, var(--reasoning-accent) 75%, transparent);
-  transition: transform .44s cubic-bezier(.34, 1.4, .64, 1), width .44s cubic-bezier(.34, 1.4, .64, 1);
+  background: conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0deg, rgba(255, 255, 255, .95) 36deg, #f0abfc 86deg, #a855f7 132deg, #38bdf8 178deg, rgba(255, 255, 255, 0) 232deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  transition: opacity .25s ease;
   will-change: transform;
 }
-.reasoning-pill.instant { transition: none; }
-.reasoning-label {
-  position: relative;
-  z-index: 1;
-  flex: 1 1 0;
-  padding: 5px 0;
-  text-align: center;
-  white-space: nowrap;
-  cursor: pointer;
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: -.005em;
-  color: var(--text-subtle);
-  transition: color .28s ease;
+.reasoning-track.dragging .reasoning-thumb {
+  box-shadow: 0 10px 22px rgba(6, 22, 15, .38), 0 2px 5px rgba(6, 22, 15, .3), inset 0 2px 2px rgba(255, 255, 255, .95), inset 0 -3px 6px rgba(18, 48, 36, .2);
 }
-.reasoning-label:hover { color: var(--text); }
-.reasoning-label.active { color: var(--reasoning-accent-ink, #1d4ed8); font-weight: 750; }
+
+/* ---------- Ultra: năng lượng tối đa (tinh vân + bụi sao + vòng xoay + chữ tím) ---------- */
+.reasoning-menu.ultra .reasoning-fill-purple { animation-duration: 1.35s; }
+.reasoning-menu.ultra .reasoning-thumb::before { opacity: 1; animation: reasoning-ring .95s linear infinite; }
+.reasoning-menu.ultra .reasoning-halo i {
+  background: radial-gradient(circle, color-mix(in srgb, #9333ea 62%, transparent) 0%, color-mix(in srgb, #a855f7 32%, transparent) 44%, transparent 72%);
+  opacity: 1;
+}
+.reasoning-menu.ultra .reasoning-track .reasoning-halo i { animation: reasoning-halo-pulse .8s ease-in-out infinite alternate; }
+.reasoning-menu.ultra .reasoning-title {
+  background-image: linear-gradient(100deg, #6d28d9 0%, #8b5cf6 20%, #9333ea 40%, #a855f7 58%, #c084fc 76%, #6d28d9 100%);
+  background-size: 220% 100%;
+  animation: reasoning-title-flow 1.4s linear infinite;
+  filter: drop-shadow(0 0 10px rgba(147, 51, 234, .42));
+}
 
 .reasoning-note {
   margin: 9px 2px 0;
@@ -2146,15 +2206,15 @@ svg { display: block; flex: none; }
                     <div class="reasoning-fill reasoning-fill-blue"></div>
                     <div class="reasoning-fill reasoning-fill-purple"></div>
                     <div class="reasoning-sheen"></div>
+                    <div class="reasoning-stars" id="reasoningStars" aria-hidden="true"></div>
                     <div class="reasoning-head-glow"></div>
-                    <div class="reasoning-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                    <div class="reasoning-flash" aria-hidden="true"></div>
                   </div>
                   <div class="reasoning-dots" id="reasoningDots" aria-hidden="true"></div>
                   <div class="reasoning-halo" aria-hidden="true"><i></i></div>
                   <div class="reasoning-thumb" id="reasoningThumb" aria-hidden="true"></div>
                 </div>
               </div>
-              <div class="reasoning-labels" id="reasoningLabels"></div>
               <p class="reasoning-note" id="reasoningNote"></p>
             </div>
           </div>
@@ -2848,7 +2908,8 @@ svg { display: block; flex: none; }
   }
 
   /* ---------- Bộ chọn mức suy luận: kéo mượt bằng lò xo (spring), không giật ---------- */
-  var REASONING_PAD = 16;          // nút kéo chạy từ 16px đến width - 16px
+  var REASONING_THUMB = 46;                 // đường kính nút kéo = chiều cao thanh (lấp kín thanh)
+  var REASONING_PAD = REASONING_THUMB / 2;  // nút kéo chạy từ 23px đến width - 23px (nằm gọn trong hai đầu bo tròn)
   var REASONING_STIFF = 360;       // độ cứng lò xo khi thả tay
   var REASONING_DAMP = 31;         // lực cản: nhún nhẹ rồi dừng (spring)
   var reasoningPos = reasoningLevel;    // vị trí đang vẽ (0..6, số thực)
@@ -2863,30 +2924,62 @@ svg { display: block; flex: none; }
   var reasoningDragFrom = reasoningLevel;
   var reasoningOpen = false;
   var reasoningCloseTimer = 0;
+  var reasoningBurstTimer = 0;
   var reasoningTrackW = 0;
-  var reasoningLabelEls = [];
   var reasoningDotEls = [];
-  var reasoningVars = { pct: -1, morph: -1, scale: -1, x: -1 };
+  var reasoningVars = { pct: -1, morph: -1, scale: -1, x: -1, fill: -1, energy: -1, end: '', dur: -1, stars: -1 };
+  // Bảng màu theo vị trí (giống repo codex-effort-slider-ultra): xanh #4d93f8 → tím #9333ea → tím đậm #4c1d95
+  var REASONING_BLUE = [77, 147, 248];
+  var REASONING_VIOLET = [147, 51, 234];
+  var REASONING_DEEP = [76, 29, 149];
+  var REASONING_STAR_COUNT = 22;
+  var reasoningStarEls = [];
 
-  // Dựng 7 nhãn + viên kính trượt + 7 chấm mốc một lần duy nhất (không tạo lại DOM khi kéo).
-  function buildReasoningLabels() {
-    var labels = $('reasoningLabels');
-    labels.replaceChildren();
-    var pill = el('span', 'reasoning-pill');
-    pill.setAttribute('aria-hidden', 'true');
-    labels.appendChild(pill);
-    reasoningLabelEls = [];
-    REASONING_LABELS.forEach(function (name, i) {
-      var s = el('span', 'reasoning-label' + (i === reasoningLevel ? ' active' : ''));
-      s.textContent = name;
-      s.title = 'Chọn mức ' + name;
-      s.addEventListener('click', function () {
-        commitReasoning(i);
-        toast('info', 'Mức suy luận: ' + REASONING_LABELS[i] + ' · áp dụng cho câu tiếp theo.');
-      });
-      labels.appendChild(s);
-      reasoningLabelEls.push(s);
-    });
+  function lerpRgb(a, b, t) {
+    t = Math.max(0, Math.min(1, t));
+    return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * t) + ', ' + Math.round(a[1] + (b[1] - a[1]) * t) + ', ' + Math.round(a[2] + (b[2] - a[2]) * t) + ')';
+  }
+
+  // Tốc độ bụi sao theo vị trí: 0.35× trước nấc 2/3, 1× ở 2/3 (High), 2× ở Ultra
+  function reasoningSpeed(p) {
+    if (p <= 1 / 3) return .35;
+    if (p <= 2 / 3) return .35 + (p - 1 / 3) * 3 * .65;
+    return 1 + (p - 2 / 3) * 3;
+  }
+
+  function starHash(i) {
+    var v = Math.sin((i + 1) * 12.9898) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  // Dựng 2 dải bụi sao nối tiếp nhau (22 sao mỗi dải) để chạy vòng liên tục không gián đoạn.
+  function buildReasoningStars() {
+    var box = $('reasoningStars');
+    if (!box) return;
+    box.replaceChildren();
+    reasoningStarEls = [];
+    var slots = [];
+    for (var k = 0; k < REASONING_STAR_COUNT; k++) slots.push(k);
+    slots.sort(function (a, b) { return starHash(a + 37) - starHash(b + 37); });
+    var ys = [];
+    for (var s = 0; s < REASONING_STAR_COUNT; s++) ys[slots[s]] = .08 + (s / (REASONING_STAR_COUNT - 1)) * .84;
+    for (var strip = 0; strip < 2; strip++) {
+      var row = el('span', 'reasoning-stars-strip');
+      for (var i = 0; i < REASONING_STAR_COUNT; i++) {
+        var st = el('i');
+        var b = .5 + .5 * starHash(i + 100);
+        st.style.left = (((i + .5) / REASONING_STAR_COUNT) * 100).toFixed(2) + '%';
+        st.style.top = (ys[i] * 100).toFixed(2) + '%';
+        st.style.setProperty('--b', b.toFixed(2));
+        row.appendChild(st);
+        reasoningStarEls.push(st);
+      }
+      box.appendChild(row);
+    }
+  }
+
+  // Dựng 7 chấm mốc một lần duy nhất (không tạo lại DOM khi kéo). Hàng nhãn chữ bên dưới thanh đã bỏ.
+  function buildReasoningDots() {
     var dots = $('reasoningDots');
     dots.replaceChildren();
     reasoningDotEls = [];
@@ -2898,19 +2991,6 @@ svg { display: block; flex: none; }
     });
   }
 
-  function moveReasoningPill(level, instant) {
-    var labels = $('reasoningLabels');
-    var pill = labels.querySelector('.reasoning-pill');
-    var target = reasoningLabelEls[level];
-    if (!pill || !target || !target.offsetWidth) return; // menu đang ẩn
-    if (instant) {
-      pill.classList.add('instant');
-      window.setTimeout(function () { pill.classList.remove('instant'); }, 80);
-    }
-    pill.style.width = target.offsetWidth + 'px';
-    pill.style.transform = 'translate3d(' + target.offsetLeft + 'px, 0, 0)';
-  }
-
   function measureReasoningTrack() {
     var track = $('reasoningRange');
     reasoningTrackW = track ? track.clientWidth : 0;
@@ -2920,8 +3000,14 @@ svg { display: block; flex: none; }
   function renderReasoningPos(force) {
     var menu = $('reasoningMenu');
     var pct = reasoningPos / 6;
-    var morph = Math.max(0, Math.min(1, (pct - .68) / .32));
-    morph = morph * morph * (3 - 2 * morph); // smoothstep: tím hoà dần vào khi tiến gần Ultra
+    var pc = Math.max(0, Math.min(1, pct));
+    // Năng lượng theo vị trí: 0 trước nấc 2/3, 0.5 ở 2/3 (High), 1 ở Ultra
+    var energy = Math.max(0, Math.min(1, (pc - 1 / 3) * 1.5));
+    var morph = energy;
+    var endColor = pc <= 1 / 3
+      ? lerpRgb(REASONING_BLUE, REASONING_BLUE, 0)
+      : (pc <= 2 / 3 ? lerpRgb(REASONING_BLUE, REASONING_VIOLET, (pc - 1 / 3) * 3) : lerpRgb(REASONING_VIOLET, REASONING_DEEP, (pc - 2 / 3) * 3));
+    var starsDur = 3 / reasoningSpeed(pc);
     if (force || Math.abs(pct - reasoningVars.pct) > .0004) {
       reasoningVars.pct = pct;
       menu.style.setProperty('--reasoning-pct', pct.toFixed(4));
@@ -2929,6 +3015,25 @@ svg { display: block; flex: none; }
     if (force || Math.abs(morph - reasoningVars.morph) > .003) {
       reasoningVars.morph = morph;
       menu.style.setProperty('--reasoning-morph', morph.toFixed(3));
+    }
+    if (force || Math.abs(energy - reasoningVars.energy) > .003) {
+      reasoningVars.energy = energy;
+      menu.style.setProperty('--reasoning-energy', energy.toFixed(3));
+    }
+    if (force || endColor !== reasoningVars.end) {
+      reasoningVars.end = endColor;
+      menu.style.setProperty('--reasoning-end', endColor);
+    }
+    if (force || Math.abs(starsDur - reasoningVars.dur) > .03) {
+      reasoningVars.dur = starsDur;
+      menu.style.setProperty('--reasoning-stars-dur', starsDur.toFixed(2) + 's');
+    }
+    var shownStars = Math.round(REASONING_STAR_COUNT * energy);
+    if (shownStars !== reasoningVars.stars) {
+      reasoningVars.stars = shownStars;
+      for (var si = 0; si < reasoningStarEls.length; si++) {
+        reasoningStarEls[si].classList.toggle('on', (si % REASONING_STAR_COUNT) < shownStars);
+      }
     }
     if (force || Math.abs(reasoningScale - reasoningVars.scale) > .002) {
       reasoningVars.scale = reasoningScale;
@@ -2939,9 +3044,26 @@ svg { display: block; flex: none; }
       if (force || Math.abs(x - reasoningVars.x) > .05) {
         reasoningVars.x = x;
         menu.style.setProperty('--reasoning-x', x.toFixed(2) + 'px');
-        menu.style.setProperty('--reasoning-tx', (x - 15).toFixed(2) + 'px');
+        menu.style.setProperty('--reasoning-tx', (x - REASONING_PAD).toFixed(2) + 'px');
+      }
+      // Thanh màu phủ tới hết mép phải của nút kéo → ở Ultra phủ kín 100% thanh (khít full)
+      var fill = Math.max(REASONING_PAD * 2, Math.min(reasoningTrackW, x + REASONING_PAD));
+      if (force || Math.abs(fill - reasoningVars.fill) > .05) {
+        reasoningVars.fill = fill;
+        menu.style.setProperty('--reasoning-fill', fill.toFixed(2) + 'px');
       }
     }
+  }
+
+  // Hiệu ứng "siêu tốc" một nhịp khi kéo/ bấm tới mức Ultra (burst sáng + nút kéo bung nhẹ).
+  function triggerReasoningBurst() {
+    var menu = $('reasoningMenu');
+    if (reduceMotion) return;
+    menu.classList.remove('ultra-burst');
+    void menu.offsetWidth; // kích hoạt lại animation
+    menu.classList.add('ultra-burst');
+    clearTimeout(reasoningBurstTimer);
+    reasoningBurstTimer = window.setTimeout(function () { menu.classList.remove('ultra-burst'); }, 700);
   }
 
   function updateReasoningNote(animate) {
@@ -2967,6 +3089,8 @@ svg { display: block; flex: none; }
     var ultra = level === REASONING_LABELS.length - 1;
     $('reasoningMenu').classList.toggle('ultra', ultra);
     $('reasoningBtn').classList.toggle('ultra', ultra);
+    if (changed && ultra) triggerReasoningBurst();
+    else if (!ultra) $('reasoningMenu').classList.remove('ultra-burst');
     $('reasoningChipText').textContent = REASONING_LABELS[level];
     var title = $('reasoningLevelText');
     if (title.textContent !== REASONING_LABELS[level]) {
@@ -2978,10 +3102,6 @@ svg { display: block; flex: none; }
         ], { duration: 340, easing: 'cubic-bezier(.22,1.3,.36,1)' });
       }
     }
-    for (var i = 0; i < reasoningLabelEls.length; i++) {
-      reasoningLabelEls[i].classList.toggle('active', i === level);
-    }
-    moveReasoningPill(level, false);
     for (var j = 0; j < reasoningDotEls.length; j++) {
       reasoningDotEls[j].classList.toggle('on', j <= level);
       reasoningDotEls[j].classList.toggle('current', j === level);
@@ -3008,7 +3128,7 @@ svg { display: block; flex: none; }
       reasoningVel += accel * dt;
       reasoningPos += reasoningVel * dt;
     }
-    var scaleTarget = reasoningDrag ? 1.16 : (reasoningHover ? 1.06 : 1);
+    var scaleTarget = reasoningDrag ? 1.1 : (reasoningHover ? 1.04 : 1);
     reasoningScale += (scaleTarget - reasoningScale) * Math.min(1, dt * 16);
     renderReasoningPos(false);
     if (reasoningDrag) {
@@ -3122,7 +3242,6 @@ svg { display: block; flex: none; }
     measureReasoningTrack();
     reasoningScale = 1;
     renderReasoningPos(true);
-    moveReasoningPill(reasoningLevel, true);
     try { $('reasoningRange').focus({ preventScroll: true }); } catch (e) { $('reasoningRange').focus(); }
   }
 
@@ -4123,7 +4242,8 @@ svg { display: block; flex: none; }
     applyTheme(storageGet(THEME_KEY) === 'dark' ? 'dark' : 'light');
     applyModel(currentModel, false);
     applyKbMode(false);
-    buildReasoningLabels();
+    buildReasoningDots();
+    buildReasoningStars();
     applyReasoning(reasoningLevel, false, true);
     applyTurbo(false);
     renderSuggestions();
@@ -4422,7 +4542,6 @@ svg { display: block; flex: none; }
       if (reasoningOpen) {
         measureReasoningTrack();
         renderReasoningPos(true);
-        moveReasoningPill(reasoningLevel, true);
       }
     });
   }
