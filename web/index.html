@@ -1336,7 +1336,7 @@ svg { display: block; flex: none; }
 }
 @keyframes reasoning-starfield {
   from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
 }
 @keyframes reasoning-flash {
   0% { opacity: 1; background-position: 0% 0; }
@@ -1608,7 +1608,7 @@ svg { display: block; flex: none; }
   animation: reasoning-starfield var(--reasoning-stars-dur, 3s) linear infinite;
   will-change: transform;
 }
-.reasoning-stars-strip:nth-child(2) { left: 100%; }
+.reasoning-stars-strip:nth-child(2) { left: -100%; }
 .reasoning-stars i {
   position: absolute;
   width: 3px;
@@ -2940,11 +2940,11 @@ svg { display: block; flex: none; }
     return 'rgb(' + Math.round(a[0] + (b[0] - a[0]) * t) + ', ' + Math.round(a[1] + (b[1] - a[1]) * t) + ', ' + Math.round(a[2] + (b[2] - a[2]) * t) + ')';
   }
 
-  // Tốc độ bụi sao theo vị trí: 0.35× trước nấc 2/3, 1× ở 2/3 (High), 2× ở Ultra
+  // Tốc độ bụi sao theo vị trí: 0.35× trước nấc 2/3, 1× ở 2/3 (High), 2.4× ở Ultra (hạt lao nhanh sang phải)
   function reasoningSpeed(p) {
     if (p <= 1 / 3) return .35;
     if (p <= 2 / 3) return .35 + (p - 1 / 3) * 3 * .65;
-    return 1 + (p - 2 / 3) * 3;
+    return 1 + (p - 2 / 3) * 3 * 1.4;
   }
 
   function starHash(i) {
