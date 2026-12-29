@@ -1332,7 +1332,7 @@ svg { display: block; flex: none; }
 }
 @keyframes reasoning-nebula {
   from { background-position: 0% 0; }
-  to { background-position: -220% 0; }
+  to { background-position: 100% 0; }
 }
 @keyframes reasoning-starfield {
   from { transform: translate3d(0, 0, 0); }
@@ -1348,7 +1348,7 @@ svg { display: block; flex: none; }
 }
 @keyframes reasoning-title-flow {
   from { background-position: 0% 0; }
-  to { background-position: -220% 0; }
+  to { background-position: 100% 0; }
 }
 @keyframes reasoning-halo-pulse {
   from { transform: scale(.84); opacity: .72; }
@@ -1554,7 +1554,7 @@ svg { display: block; flex: none; }
   background: linear-gradient(90deg, #4d93f8 0%, var(--reasoning-end, #4d93f8) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -2px 4px rgba(0, 0, 0, .14);
 }
-/* Lớp năng lượng: tinh vân tím trôi liên tục, chỉ phủ phần đã kéo, đậm dần theo energy (0 trước nấc 2/3) */
+/* Lớp năng lượng: tinh vân tím chỉ bật & trôi ở mức Ultra (các mức dưới tĩnh, không có hạt) */
 .reasoning-fill-purple {
   background:
     radial-gradient(60% 130% at 16% 40%, rgba(192, 132, 252, .9), rgba(192, 132, 252, 0) 70%),
@@ -1563,7 +1563,6 @@ svg { display: block; flex: none; }
     linear-gradient(90deg, rgba(76, 29, 149, .5), rgba(147, 51, 234, .82) 55%, rgba(168, 85, 247, .95));
   background-size: 220% 100%;
   opacity: var(--reasoning-energy, 0);
-  animation: reasoning-nebula 2.8s linear infinite;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 4px rgba(0, 0, 0, .14);
   transition: opacity .18s linear;
 }
@@ -1577,7 +1576,6 @@ svg { display: block; flex: none; }
   background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, .36) 50%, transparent 100%);
   transform: translateX(-96px);
   opacity: var(--reasoning-energy, 0);
-  animation: reasoning-sheen 3.6s cubic-bezier(.4, 0, .2, 1) infinite;
 }
 .reasoning-head-glow {
   position: absolute;
@@ -1605,8 +1603,10 @@ svg { display: block; flex: none; }
   bottom: 0;
   left: 0;
   width: 100%;
-  animation: reasoning-starfield var(--reasoning-stars-dur, 3s) linear infinite;
   will-change: transform;
+}
+.reasoning-menu.ultra .reasoning-stars-strip {
+  animation: reasoning-starfield var(--reasoning-stars-dur, 1.25s) linear infinite;
 }
 .reasoning-stars-strip:nth-child(2) { left: -100%; }
 .reasoning-stars i {
@@ -1730,7 +1730,8 @@ svg { display: block; flex: none; }
 }
 
 /* ---------- Ultra: năng lượng tối đa (tinh vân + bụi sao + vòng xoay + chữ tím) ---------- */
-.reasoning-menu.ultra .reasoning-fill-purple { animation-duration: 1.35s; }
+.reasoning-menu.ultra .reasoning-fill-purple { animation: reasoning-nebula 1.8s ease-in-out infinite alternate; }
+.reasoning-menu.ultra .reasoning-sheen { animation: reasoning-sheen 1.1s cubic-bezier(.4, 0, .2, 1) infinite; }
 .reasoning-menu.ultra .reasoning-thumb::before { opacity: 1; animation: reasoning-ring .95s linear infinite; }
 .reasoning-menu.ultra .reasoning-halo i {
   background: radial-gradient(circle, color-mix(in srgb, #9333ea 62%, transparent) 0%, color-mix(in srgb, #a855f7 32%, transparent) 44%, transparent 72%);
@@ -1740,7 +1741,7 @@ svg { display: block; flex: none; }
 .reasoning-menu.ultra .reasoning-title {
   background-image: linear-gradient(100deg, #6d28d9 0%, #8b5cf6 20%, #9333ea 40%, #a855f7 58%, #c084fc 76%, #6d28d9 100%);
   background-size: 220% 100%;
-  animation: reasoning-title-flow 1.4s linear infinite;
+  animation: reasoning-title-flow 1.8s ease-in-out infinite alternate;
   filter: drop-shadow(0 0 10px rgba(147, 51, 234, .42));
 }
 
@@ -2049,31 +2050,30 @@ svg { display: block; flex: none; }
   }
   .chat { scroll-behavior: auto; }
   .orb { animation: none !important; }
-  /* Thanh Suy luận vẫn giữ hiệu ứng chuyển động kể cả khi hệ điều hành bật "giảm chuyển động"
-     (giống repo codex-effort-slider-ultra: không biến hiệu ứng thành đứng im). */
-  .reasoning-menu .reasoning-stars-strip {
-    animation-duration: var(--reasoning-stars-dur, 3s) !important;
+  /* Chỉ mức Ultra mới giữ hiệu ứng chuyển động kể cả khi hệ điều hành bật "giảm chuyển động";
+     mọi mức dưới Ultra vẫn hoàn toàn tĩnh, không hạt bay. */
+  .reasoning-menu.ultra .reasoning-stars-strip {
+    animation-duration: var(--reasoning-stars-dur, 1.25s) !important;
     animation-iteration-count: infinite !important;
   }
-  .reasoning-menu .reasoning-fill-purple {
-    animation-duration: 2.8s !important;
+  .reasoning-menu.ultra .reasoning-fill-purple {
+    animation-duration: 1.8s !important;
     animation-iteration-count: infinite !important;
   }
-  .reasoning-menu.ultra .reasoning-fill-purple { animation-duration: 1.35s !important; }
-  .reasoning-menu .reasoning-sheen {
-    animation-duration: 3.6s !important;
+  .reasoning-menu.ultra .reasoning-sheen {
+    animation-duration: 1.1s !important;
     animation-iteration-count: infinite !important;
   }
-  .reasoning-menu .reasoning-thumb::before {
+  .reasoning-menu.ultra .reasoning-thumb::before {
     animation-duration: .95s !important;
     animation-iteration-count: infinite !important;
   }
-  .reasoning-menu .reasoning-halo i {
+  .reasoning-menu.ultra .reasoning-halo i {
     animation-duration: .8s !important;
     animation-iteration-count: infinite !important;
   }
-  .reasoning-menu .reasoning-title {
-    animation-duration: 1.4s !important;
+  .reasoning-menu.ultra .reasoning-title {
+    animation-duration: 1.8s !important;
     animation-iteration-count: infinite !important;
   }
   .reasoning-menu.ultra-burst .reasoning-flash {
@@ -3033,9 +3033,12 @@ svg { display: block; flex: none; }
     var menu = $('reasoningMenu');
     var pct = reasoningPos / 6;
     var pc = Math.max(0, Math.min(1, pct));
-    // Năng lượng theo vị trí: 0 trước nấc 2/3, 0.5 ở 2/3 (High), 1 ở Ultra
-    var energy = Math.max(0, Math.min(1, (pc - 1 / 3) * 1.5));
-    var morph = energy;
+    // Màu sắc chuyển dần theo vị trí (tĩnh); mọi hiệu ứng chuyển động chỉ bật duy nhất ở Ultra
+    var energyPos = Math.max(0, Math.min(1, (pc - 1 / 3) * 1.5));
+    var ultraOn = reasoningLevel === 6
+      || (reasoningDrag && Math.round(Math.max(0, Math.min(6, reasoningTarget))) === 6);
+    var morph = energyPos;
+    var energy = ultraOn ? 1 : 0;
     var endColor = pc <= 1 / 3
       ? lerpRgb(REASONING_BLUE, REASONING_BLUE, 0)
       : (pc <= 2 / 3 ? lerpRgb(REASONING_BLUE, REASONING_VIOLET, (pc - 1 / 3) * 3) : lerpRgb(REASONING_VIOLET, REASONING_DEEP, (pc - 2 / 3) * 3));
@@ -3060,7 +3063,7 @@ svg { display: block; flex: none; }
       reasoningVars.dur = starsDur;
       menu.style.setProperty('--reasoning-stars-dur', starsDur.toFixed(2) + 's');
     }
-    var shownStars = Math.round(REASONING_STAR_COUNT * energy);
+    var shownStars = ultraOn ? REASONING_STAR_COUNT : 0;
     if (shownStars !== reasoningVars.stars) {
       reasoningVars.stars = shownStars;
       for (var si = 0; si < reasoningStarEls.length; si++) {
