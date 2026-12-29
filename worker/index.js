@@ -4,14 +4,17 @@
  * Hai chế độ:
  *  1. Có `BACKEND_URL` → proxy toàn bộ `/api/*` tới máy chủ BAMBOO (`bamboo.exe --web`).
  *  2. Không có `BACKEND_URL` → chạy API ngay trong Worker (chế độ cloud, 24/7, không cần máy chủ):
- *     - Model duy nhất: BAMBOO-2, gọi trực tiếp gateway Kilo bằng `fetch` (không cần khoá API).
+ *     - BAMBOO-1: trả lời từ dữ liệu sẵn nhúng trong Worker (luật + máy tính + kho tri thức 1.831 mục);
+ *       mặc định KHÔNG gọi mạng (đặt BAMBOO1_FALLBACK=1 để bật dự phòng gateway `kilo-auto/free`).
+ *     - BAMBOO-2: gọi trực tiếp gateway Kilo bằng `fetch` (không cần khoá API).
  *     - Tài khoản, phiên đăng nhập, lịch sử chat, kiến thức đã dạy lưu trong KV (`BAMBOO_KV`).
  *     - Giao diện web (`web/index.html`) phục vụ qua Static Assets.
  *
  * Biến tuỳ chọn (chế độ cloud):
- *   KILO_API_KEY   nếu có → dùng model `kilo-auto/balanced` + Authorization Bearer
+ *   KILO_API_KEY   nếu có → dùng model `kilo-auto/balanced` + Authorization Bearer (BAMBOO-2)
  *   BAMBOO2_MODEL  đổi tên model gửi lên gateway (mặc định `kilo-auto/small`)
  *   KILO_GATEWAY   đổi URL gateway (mặc định https://api.kilo.ai/api/gateway)
+ *   BAMBOO1_FALLBACK=1  bật lại dự phòng gateway `kilo-auto/free` cho BAMBOO-1 (mặc định tắt)
  *   BAMBOO_ADMIN_PASSWORD  đổi mật khẩu quản trị /admin (mặc định giống bản Rust: fireflystillbest)
  */
 
@@ -792,14 +795,17 @@ async function bamboo1Answer(env, user, text) {
     };
   }
 
-  // Ngoài kho dữ liệu → dự phòng gateway Kilo hồ sơ miễn phí (giống bản Rust).
-  const lang = detectLang(text);
-  const messages = [
-    { role: 'system', content: lang === 'en' ? B1_SYSTEM_EN : B1_SYSTEM_VI },
-    { role: 'user', content: text },
-  ];
-  const res = await callGateway(env, user, messages, MAX_TOKENS, 'kilo-auto/free');
-  if (res.ok) return { text: res.text, kind: 'gen', label: 'trả lời', doc_id: '', score: 0, detail: 'gateway' };
+  // Mặc định BAMBOO-1 chỉ trả lời từ dữ liệu sẵn (không gọi mạng). Muốn bật lại dự phòng gateway
+  // Kilo hồ sơ miễn phí thì đặt biến môi trường BAMBOO1_FALLBACK=1 cho Worker.
+  if (b1GatewayEnabled(env)) {
+    const lang = detectLang(text);
+    const messages = [
+      { role: 'system', content: lang === 'en' ? B1_SYSTEM_EN : B1_SYSTEM_VI },
+      { role: 'user', content: text },
+    ];
+    const res = await callGateway(env, user, messages, MAX_TOKENS, 'kilo-auto/free');
+    if (res.ok) return { text: res.text, kind: 'gen', label: 'trả lời', doc_id: '', score: 0, detail: 'gateway' };
+  }
 
   if (hit && hit.coverage >= KB_MIN_COVERAGE_SOFT) {
     return {
@@ -812,13 +818,19 @@ async function bamboo1Answer(env, user, text) {
     };
   }
   return {
-    text: 'Tôi chưa có thông tin về câu hỏi này trong kho tri thức và hiện không gọi được model dự phòng. Bạn thử hỏi lại sau nhé.',
+    text: 'Tôi chỉ trả lời từ kho tri thức có sẵn (' + KB_STATS.entries + ' mục) nên chưa có thông tin về câu hỏi này. Bạn thử hỏi cách khác, hoặc chọn BAMBOO-2 cho câu hỏi ngoài kho nhé.',
     kind: 'unknown',
     label: 'chưa biết',
     doc_id: '',
     score: 0,
-    detail: '',
+    detail: 'ngoài kho dữ liệu',
   };
+}
+
+/** Bật dự phòng gateway cho BAMBOO-1 khi đặt BAMBOO1_FALLBACK=1|true|on (mặc định tắt: chỉ dùng dữ liệu sẵn). */
+function b1GatewayEnabled(env) {
+  const v = String((env && env.BAMBOO1_FALLBACK) || '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'on' || v === 'yes';
 }
 
 /* ─────────────── bảng quản trị (/api/admin/*) ─────────────── */
