@@ -451,7 +451,8 @@ Worker trong `worker/index.js` + `wrangler.jsonc` có **2 chế độ**:
   - `GET /api/models` chỉ trả **BAMBOO-2**; `POST /api/ask` gọi trực tiếp gateway Kilo bằng `fetch` (model `kilo-auto/small`, không cần khoá API; có `KILO_API_KEY` thì dùng `kilo-auto/balanced`).
   - Tài khoản (PBKDF2-SHA256 qua WebCrypto), phiên đăng nhập (cookie HttpOnly), lịch sử chat, kiến thức đã dạy lưu trong **Workers KV** binding `BAMBOO_KV`.
   - Hỗ trợ chat nhiều lượt (ngữ cảnh 6 tin gần nhất), gửi ảnh (data URL), `/api/viet`, `/api/teach`, `/api/feedback`.
-  - `/api/learn` và `/api/admin/*` chưa có ở chế độ này (báo lỗi rõ ràng).
+  - Bảng quản trị `/admin` hoạt động đầy đủ ngay trong Worker: cookie `bamboo_admin` riêng (12 giờ), liệt kê tài khoản, tặng credit / reset ngày, "vào acc" (impersonate), xem chat của mọi tài khoản. Mật khẩu quản trị mặc định giống bản Rust (`fireflystillbest`), đổi bằng biến `BAMBOO_ADMIN_PASSWORD` (hoặc `ADMIN_PASSWORD`) trong Worker.
+  - `/api/learn` (tự học từ web) chưa có ở chế độ này (báo lỗi rõ ràng).
 
 ```powershell
 npx wrangler@latest deploy          # không đặt BACKEND_URL → chế độ cloud; lần đầu cần KV:

@@ -12,6 +12,7 @@
  *   KILO_API_KEY   nếu có → dùng model `kilo-auto/balanced` + Authorization Bearer
  *   BAMBOO2_MODEL  đổi tên model gửi lên gateway (mặc định `kilo-auto/small`)
  *   KILO_GATEWAY   đổi URL gateway (mặc định https://api.kilo.ai/api/gateway)
+ *   BAMBOO_ADMIN_PASSWORD  đổi mật khẩu quản trị /admin (mặc định giống bản Rust: fireflystillbest)
  */
 
 const DAILY_CREDITS = 10000;
@@ -21,6 +22,9 @@ const MODEL_KEYLESS = 'kilo-auto/small';
 const MODEL_KEYED = 'kilo-auto/balanced';
 const SESSION_TTL = 30 * 24 * 3600; // 30 ngày
 const COOKIE_NAME = 'bamboo_sid';
+const ADMIN_COOKIE = 'bamboo_admin';
+const ADMIN_SESSION_TTL = 12 * 3600; // 12 giờ
+const DEFAULT_ADMIN_PASSWORD = 'fireflystillbest'; // giống mật khẩu mặc định bản Rust; đổi bằng biến BAMBOO_ADMIN_PASSWORD
 const MAX_HISTORY_TURNS = 6; // số tin nhắn cũ đưa vào ngữ cảnh
 
 const SYSTEM_VI = 'Bạn là BAMBOO-2, phiên bản test thông minh hơn của BAMBOO-1: BAMBOO-2 là bản fork của BAMBOO-1 nhưng thông minh hơn và trả lời tự nhiên hơn; cả BAMBOO-1 và BAMBOO-2 đều được huấn luyện từ AI. Hãy trả lời tự nhiên, ngắn gọn (khoảng 150 từ), trung thực, đúng ngôn ngữ người dùng. Nếu không chắc chắn, hãy nói không biết thay vì bịa. Không nhắc tới mô hình nền, nhà cung cấp hay việc được chuyển tiếp.';
@@ -99,8 +103,16 @@ async function localApi(request, url, env) {
     if (p === '/api/learn' && m === 'POST') {
       return json({ ok: false, error: 'Chế độ Cloudflare (không cần máy chủ) chưa hỗ trợ tự học từ web — hãy dùng BAMBOO-Local trên máy.' }, 400);
     }
+    if (p === '/api/admin/me' && m === 'GET') return await handleAdminMe(request, kv);
+    if (p === '/api/admin/login' && m === 'POST') return await handleAdminLogin(request, env, kv);
+    if (p === '/api/admin/logout' && m === 'POST') return await handleAdminLogout(request, kv);
+    if (p === '/api/admin/accounts' && m === 'GET') return await handleAdminAccounts(request, kv);
+    if (p === '/api/admin/grant' && m === 'POST') return await handleAdminGrant(request, kv);
+    if (p === '/api/admin/impersonate' && m === 'POST') return await handleAdminImpersonate(request, kv);
+    if (p === '/api/admin/chats' && m === 'GET') return await handleAdminChats(request, url, kv);
+    if (p === '/api/admin/chat' && m === 'GET') return await handleAdminChat(request, url, kv);
     if (p.startsWith('/api/admin/')) {
-      return json({ ok: false, error: 'Bảng quản trị không khả dụng ở chế độ Cloudflare (không cần máy chủ).', admin_required: true }, 401);
+      return json({ ok: false, error: 'Không tìm thấy API quản trị: ' + p }, 404);
     }
     return json({ ok: false, error: 'Không tìm thấy API: ' + p }, 404);
   } catch (e) {
@@ -291,8 +303,8 @@ async function handleAsk(request, env, kv) {
 
   const reply = result.text;
   chat.messages = chat.messages || [];
-  chat.messages.push({ role: 'user', text: text || '[ảnh]' });
-  chat.messages.push({ role: 'bot', text: reply, kind: 'gen', credits: 0 });
+  chat.messages.push({ role: 'user', text: text || '[ảnh]', kind: '', model: '', reasoning: '', images: images.length, credits: 0, ts: now });
+  chat.messages.push({ role: 'bot', text: reply, kind: 'gen', model: 'bamboo-2', reasoning: String(body.reasoning || ''), images: 0, credits: 0, ts: Date.now() });
   chat.updated_at = now;
   if (!chat.title) chat.title = (text || 'Cuộc trò chuyện').replace(/\s+/g, ' ').slice(0, 60);
   await kv.put(chatKey(user.username, chatId), JSON.stringify(chat));
@@ -301,6 +313,7 @@ async function handleAsk(request, env, kv) {
   others.unshift({ id: chat.id, title: chat.title, created_at: chat.created_at, updated_at: chat.updated_at });
   await kv.put(chatsKey(user.username), JSON.stringify(others.slice(0, 200)));
 
+  const pub = userPublic(user, others.length);
   return json({
     ok: true,
     text: reply,
@@ -313,8 +326,8 @@ async function handleAsk(request, env, kv) {
     ms: Date.now() - started,
     chat_id: chatId,
     credits_total: DAILY_CREDITS,
-    credits_used: 0,
-    credits_remaining: DAILY_CREDITS,
+    credits_used: pub.credits_used,
+    credits_remaining: pub.credits_remaining,
     turbo_credits: 0,
     image_credits: 0,
     context_turns: history.length,
@@ -422,6 +435,183 @@ async function callGateway(env, user, messages, maxTokens) {
   return { ok: true, text: textOut };
 }
 
+/* ─────────────── bảng quản trị (/api/admin/*) ─────────────── */
+
+async function adminSession(request, kv) {
+  const token = readCookie(request, ADMIN_COOKIE);
+  if (!token) return false;
+  try {
+    return (await kv.get('admin_sess:' + token)) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function adminRequired() {
+  return json({ ok: false, error: 'Chưa đăng nhập quản trị.', admin_required: true }, 401);
+}
+
+function adminCookie(token) {
+  return ADMIN_COOKIE + '=' + token + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + ADMIN_SESSION_TTL;
+}
+
+async function handleAdminMe(request, kv) {
+  if (!(await adminSession(request, kv))) return adminRequired();
+  return json({ ok: true, admin: true });
+}
+
+async function handleAdminLogin(request, env, kv) {
+  const body = await readJson(request);
+  const password = String((body && body.password) || '');
+  const expected = String(env.BAMBOO_ADMIN_PASSWORD || env.ADMIN_PASSWORD || '').trim() || DEFAULT_ADMIN_PASSWORD;
+  if (!password || !timingSafeEqualHex(password, expected)) {
+    return json({ ok: false, error: 'Mật khẩu quản trị không đúng.' }, 401);
+  }
+  const token = randomHex(32);
+  await kv.put('admin_sess:' + token, '1', { expirationTtl: ADMIN_SESSION_TTL });
+  return json({ ok: true }, 200, { 'Set-Cookie': adminCookie(token) });
+}
+
+async function handleAdminLogout(request, kv) {
+  const token = readCookie(request, ADMIN_COOKIE);
+  if (token) {
+    try { await kv.delete('admin_sess:' + token); } catch (e) { /* bỏ qua */ }
+  }
+  return json({ ok: true }, 200, { 'Set-Cookie': ADMIN_COOKIE + '=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
+}
+
+async function handleAdminAccounts(request, kv) {
+  if (!(await adminSession(request, kv))) return adminRequired();
+  const users = await listAllUsers(kv);
+  const accounts = [];
+  for (const u of users) {
+    const chats = await getChatList(kv, u.username);
+    accounts.push(adminUserJson(u, chats.length));
+  }
+  return json({ ok: true, accounts: accounts });
+}
+
+async function handleAdminGrant(request, kv) {
+  if (!(await adminSession(request, kv))) return adminRequired();
+  const body = await readJson(request);
+  if (!body) return json({ ok: false, error: 'JSON không hợp lệ.' }, 400);
+  const username = String(body.username || '').trim().toLowerCase();
+  const user = await getUser(kv, username);
+  if (!user) return json({ ok: false, error: 'Không tìm thấy tài khoản.' }, 400);
+  const action = String(body.action || 'grant');
+  if (action === 'reset') {
+    user.used = 0;
+  } else if (action === 'grant' || action === '') {
+    const credits = Number(body.credits);
+    if (!Number.isInteger(credits) || credits < 1 || credits > 1000000) {
+      return json({ ok: false, error: 'Số credit tặng phải từ 1 đến 1.000.000.' }, 400);
+    }
+    user.bonus = Number(user.bonus || 0) + credits;
+  } else {
+    return json({ ok: false, error: 'Hành động không hợp lệ.' }, 400);
+  }
+  await kv.put(userKey(user.username), JSON.stringify(user));
+  const chats = await getChatList(kv, user.username);
+  return json({ ok: true, user: adminUserJson(user, chats.length) });
+}
+
+async function handleAdminImpersonate(request, kv) {
+  if (!(await adminSession(request, kv))) return adminRequired();
+  const body = await readJson(request);
+  const username = String((body && body.username) || '').trim().toLowerCase();
+  const user = await getUser(kv, username);
+  if (!user) return json({ ok: false, error: 'Không tìm thấy tài khoản.' }, 404);
+  const token = await createSession(kv, user.username);
+  return json({ ok: true, user: userPublic(user) }, 200, { 'Set-Cookie': sessionCookie(token) });
+}
+
+async function handleAdminChats(request, url, kv) {
+  if (!(await adminSession(request, kv))) return adminRequired();
+  const username = String(url.searchParams.get('username') || '').trim().toLowerCase();
+  if (!username) return json({ ok: false, error: 'Thiếu tham số username.' }, 400);
+  const user = await getUser(kv, username);
+  if (!user) return json({ ok: false, error: 'Không tìm thấy tài khoản.' }, 404);
+  const list = await getChatList(kv, user.username);
+  const chats = list.map(function (c) {
+    return {
+      id: c.id,
+      title: c.title || '',
+      created: Math.floor((c.created_at || 0) / 1000),
+      updated: Math.floor((c.updated_at || c.created_at || 0) / 1000),
+    };
+  });
+  return json({ ok: true, chats: chats });
+}
+
+async function handleAdminChat(request, url, kv) {
+  if (!(await adminSession(request, kv))) return adminRequired();
+  const username = String(url.searchParams.get('username') || '').trim().toLowerCase();
+  const id = String(url.searchParams.get('id') || '').trim();
+  if (!username) return json({ ok: false, error: 'Thiếu tham số username.' }, 400);
+  const user = await getUser(kv, username);
+  if (!user) return json({ ok: false, error: 'Không tìm thấy tài khoản.' }, 404);
+  const chat = await getChat(kv, user.username, id);
+  if (!chat) return json({ ok: false, error: 'Không tìm thấy cuộc trò chuyện' }, 404);
+  const fallbackTs = Math.floor((chat.updated_at || chat.created_at || Date.now()) / 1000);
+  const messages = (chat.messages || []).map(function (m) {
+    return {
+      role: m.role === 'user' ? 'user' : 'bot',
+      text: String(m.text || ''),
+      kind: String(m.kind || ''),
+      model: String(m.model || (m.role === 'user' ? '' : 'bamboo-2')),
+      reasoning: String(m.reasoning || ''),
+      images: Number(m.images || 0),
+      credits: Number(m.credits || 0),
+      ts: m.ts ? Math.floor(m.ts / 1000) : fallbackTs,
+    };
+  });
+  return json({
+    ok: true,
+    chat: {
+      id: chat.id,
+      title: chat.title || '',
+      created: Math.floor((chat.created_at || 0) / 1000),
+      updated: fallbackTs,
+    },
+    messages: messages,
+  });
+}
+
+async function listAllUsers(kv) {
+  const out = [];
+  let cursor = '';
+  for (let page = 0; page < 20; page++) {
+    const opts = { prefix: 'user:' };
+    if (cursor) opts.cursor = cursor;
+    const res = await kv.list(opts);
+    for (const k of res.keys) {
+      const raw = await kv.get(k.name);
+      if (!raw) continue;
+      try { out.push(JSON.parse(raw)); } catch (e) { /* bỏ qua */ }
+    }
+    if (res.list_complete || !res.cursor) break;
+    cursor = res.cursor;
+  }
+  out.sort(function (a, b) { return (a.created_at || 0) - (b.created_at || 0); });
+  return out;
+}
+
+function adminUserJson(user, chatCount) {
+  const bonus = Number(user.bonus || 0);
+  const used = Number(user.used || 0);
+  return {
+    username: user.username,
+    day: vnDay(),
+    credits_total: DAILY_CREDITS,
+    credits_used: used,
+    credits_bonus: bonus,
+    credits_allowance: DAILY_CREDITS + bonus,
+    credits_remaining: Math.max(0, DAILY_CREDITS + bonus - used),
+    created: user.created_at ? Math.floor(user.created_at / 1000) : 0,
+    chats: chatCount || 0,
+  };
+}
+
 /* ─────────────── tiện ích ─────────────── */
 
 function json(data, status, extraHeaders) {
@@ -497,16 +687,22 @@ function readCookie(request, name) {
   return '';
 }
 
-function userPublic(user, chatCount) {
+function vnDay() {
   const d = new Date(Date.now() + 7 * 3600 * 1000); // ngày theo giờ Việt Nam
+  return d.toISOString().slice(0, 10);
+}
+
+function userPublic(user, chatCount) {
+  const bonus = Number((user && user.bonus) || 0);
+  const used = Number((user && user.used) || 0);
   return {
     username: user.username,
-    day: d.toISOString().slice(0, 10),
+    day: vnDay(),
     credits_total: DAILY_CREDITS,
-    credits_used: 0,
-    credits_bonus: 0,
-    credits_remaining: DAILY_CREDITS,
-    credits_allowance: DAILY_CREDITS,
+    credits_used: used,
+    credits_bonus: bonus,
+    credits_remaining: Math.max(0, DAILY_CREDITS + bonus - used),
+    credits_allowance: DAILY_CREDITS + bonus,
     chats: chatCount || 0,
   };
 }
