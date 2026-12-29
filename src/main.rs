@@ -227,6 +227,55 @@ fn main() {
             let (mut eng, load_ms) = build_engine(memory_path);
             run_bench(&mut eng, n, load_ms);
         }
+        Some("--dump-kb") => {
+            // Xuất kho tri thức (kho biên soạn tay + kho sinh từ world_seed, bỏ bảng số học vì
+            // bản JS tự tính) ra JSON để nhúng vào Cloudflare Worker (BAMBOO-1 dùng dữ liệu sẵn).
+            let curated = kb::parse_entries(kb::SEED_KB);
+            let mut curated_q: std::collections::HashSet<String> = std::collections::HashSet::new();
+            for e in &curated {
+                for q in &e.questions {
+                    curated_q.insert(text::fold_norm(q));
+                }
+            }
+            let world = world::build_entries();
+            let mut out = String::from("[");
+            let mut n = 0usize;
+            for e in curated.iter().chain(world.iter()) {
+                if e.world {
+                    let kind = e.id.split('-').next().unwrap_or("");
+                    if !matches!(kind, "w" | "c" | "v" | "e") {
+                        continue;
+                    }
+                    if e.questions.iter().any(|q| curated_q.contains(&text::fold_norm(q))) {
+                        continue;
+                    }
+                }
+                if n > 0 {
+                    out.push(',');
+                }
+                n += 1;
+                let qs: Vec<String> = e.questions.iter().map(|q| json::quote(q)).collect();
+                out.push_str(&format!(
+                    "{{\"id\":{},\"l\":{},\"w\":{},\"q\":[{}],\"a\":{}}}",
+                    json::quote(&e.id),
+                    json::quote(e.lang.code()),
+                    if e.world { "true" } else { "false" },
+                    qs.join(","),
+                    json::quote(&e.answer)
+                ));
+            }
+            out.push(']');
+            match args.get(1) {
+                Some(path) => {
+                    if let Err(err) = std::fs::write(path, &out) {
+                        eprintln!("Không ghi được {}: {}", path, err);
+                        std::process::exit(1);
+                    }
+                    println!("Đã ghi {} mục vào {}", n, path);
+                }
+                None => println!("{}", out),
+            }
+        }
         Some("--web") | Some("-w") => {
             let port: u16 = match args.get(1) {
                 None => web::DEFAULT_PORT,

@@ -448,11 +448,19 @@ Trên Windows có thể bấm đúp **`start-web.bat`** (tự build release nế
 Worker trong `worker/index.js` + `wrangler.jsonc` có **2 chế độ**:
 
 - **Chế độ cloud (mặc định, không đặt `BACKEND_URL`)**: chạy API ngay trong Worker — 24/7, không phụ thuộc máy bạn:
-  - `GET /api/models` chỉ trả **BAMBOO-2**; `POST /api/ask` gọi trực tiếp gateway Kilo bằng `fetch` (model `kilo-auto/small`, không cần khoá API; có `KILO_API_KEY` thì dùng `kilo-auto/balanced`).
+  - `GET /api/models` trả **BAMBOO-1** (mặc định) và **BAMBOO-2**.
+  - **BAMBOO-1 — dùng dữ liệu sẵn, không cần exe / không cần model nơ-ron**: kho tri thức của bản Rust được nhúng sẵn vào Worker (`worker/kb-data.js`: **1.831 mục / 3.735 câu hỏi** gồm kho biên soạn tay + từ vựng, quốc gia–thủ đô, động từ bất quy tắc, nguyên tố hoá học). Mỗi câu hỏi đi theo thứ tự: luật đơn giản (chào, cảm ơn, giờ, ngày) → máy tính biểu thức (`1+1`, `7 nhân 8`, `bình phương của 12`, `căn bậc hai của 144`…) → truy hồi kho (khớp chính xác câu hỏi + phủ từ khoá theo IDF, trả về `kind: "knowledge"` kèm `doc_id`/`score`) → ngoài kho thì dự phòng gateway Kilo hồ sơ miễn phí (`kilo-auto/free`).
+  - **BAMBOO-2**: gọi trực tiếp gateway Kilo bằng `fetch` (model `kilo-auto/small`, không cần khoá API; có `KILO_API_KEY` thì dùng `kilo-auto/balanced`).
   - Tài khoản (PBKDF2-SHA256 qua WebCrypto), phiên đăng nhập (cookie HttpOnly), lịch sử chat, kiến thức đã dạy lưu trong **Workers KV** binding `BAMBOO_KV`.
   - Hỗ trợ chat nhiều lượt (ngữ cảnh 6 tin gần nhất), gửi ảnh (data URL), `/api/viet`, `/api/teach`, `/api/feedback`.
   - Bảng quản trị `/admin` hoạt động đầy đủ ngay trong Worker: cookie `bamboo_admin` riêng (12 giờ), liệt kê tài khoản, tặng credit / reset ngày, "vào acc" (impersonate), xem chat của mọi tài khoản. Mật khẩu quản trị mặc định giống bản Rust (`fireflystillbest`), đổi bằng biến `BAMBOO_ADMIN_PASSWORD` (hoặc `ADMIN_PASSWORD`) trong Worker.
   - `/api/learn` (tự học từ web) chưa có ở chế độ này (báo lỗi rõ ràng).
+  - Cập nhật lại kho dữ liệu cho Worker khi sửa `data/kb_vi.txt` / `data/world_seed.txt`:
+    ```bash
+    cargo run --release -- --dump-kb kb.json
+    node scripts/build-worker-kb.js kb.json
+    npx wrangler@latest deploy
+    ```
 
 ```powershell
 npx wrangler@latest deploy          # không đặt BACKEND_URL → chế độ cloud; lần đầu cần KV:
