@@ -2049,6 +2049,38 @@ svg { display: block; flex: none; }
   }
   .chat { scroll-behavior: auto; }
   .orb { animation: none !important; }
+  /* Thanh Suy luận vẫn giữ hiệu ứng chuyển động kể cả khi hệ điều hành bật "giảm chuyển động"
+     (giống repo codex-effort-slider-ultra: không biến hiệu ứng thành đứng im). */
+  .reasoning-menu .reasoning-stars-strip {
+    animation-duration: var(--reasoning-stars-dur, 3s) !important;
+    animation-iteration-count: infinite !important;
+  }
+  .reasoning-menu .reasoning-fill-purple {
+    animation-duration: 2.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .reasoning-menu.ultra .reasoning-fill-purple { animation-duration: 1.35s !important; }
+  .reasoning-menu .reasoning-sheen {
+    animation-duration: 3.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .reasoning-menu .reasoning-thumb::before {
+    animation-duration: .95s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .reasoning-menu .reasoning-halo i {
+    animation-duration: .8s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .reasoning-menu .reasoning-title {
+    animation-duration: 1.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .reasoning-menu.ultra-burst .reasoning-flash {
+    animation-duration: .6s !important;
+    animation-iteration-count: 1 !important;
+  }
+  .reasoning-menu .reasoning-stars i { transition-duration: .28s !important; }
 }
 </style>
 </head>
@@ -3055,10 +3087,9 @@ svg { display: block; flex: none; }
     }
   }
 
-  // Hiệu ứng "siêu tốc" một nhịp khi kéo/ bấm tới mức Ultra (burst sáng + nút kéo bung nhẹ).
+  // Hiệu ứng "siêu tốc" một nhịp khi kéo/ bấm tới mức Ultra (vệt flash tím quét ngang thanh).
   function triggerReasoningBurst() {
     var menu = $('reasoningMenu');
-    if (reduceMotion) return;
     menu.classList.remove('ultra-burst');
     void menu.offsetWidth; // kích hoạt lại animation
     menu.classList.add('ultra-burst');
@@ -3095,7 +3126,7 @@ svg { display: block; flex: none; }
     var title = $('reasoningLevelText');
     if (title.textContent !== REASONING_LABELS[level]) {
       title.textContent = REASONING_LABELS[level];
-      if (!reduceMotion && title.animate) {
+      if (title.animate) {
         title.animate([
           { opacity: 0, transform: 'translateY(7px) scale(.9)' },
           { opacity: 1, transform: 'translateY(0) scale(1)' }
